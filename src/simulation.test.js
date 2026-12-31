@@ -14,7 +14,7 @@ assert(!boxesOverlap(a, { x: 8, z: 0, hw: 1, hl: 5, heading: 0 }));
 assert.equal(Object.keys(SCENARIOS).length, 3);
 console.log('Simulation checks passed: braking, load, regeneration, idle and crossing-box collisions.');
 
-import {selfCheck,STOPS,fromChainage,sample,LOOP} from './alignment.js';
+import {selfCheck,STOPS,fromChainage,fromHK,sample,LOOP} from './alignment.js';
 import {tractionLocked,verticalOverlap,doorsFit,freeStep} from './operating.js';
 import {readFileSync,existsSync} from 'node:fs';
 selfCheck();
@@ -54,6 +54,21 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Vector3} from 'three';
 const rawA1=readFileSync('public/assets/station-A1.glb'),a1=await new Promise((resolve,reject)=>new GLTFLoader().parse(rawA1.buffer.slice(rawA1.byteOffset,rawA1.byteOffset+rawA1.byteLength),'',resolve,reject));a1.scene.updateMatrixWorld(true);
 for(const side of [-1,1]){const platform=a1.scene.getObjectByName('A1_platform_'+side),slab=platform.getObjectByName(platform.name+'_concrete'),pts=[];assert(slab,'Authored A1 platform slab');const pos=slab.geometry.attributes.position;for(let i=0;i<pos.count;i++)pts.push(new Vector3().fromBufferAttribute(pos,i).applyMatrix4(slab.matrixWorld));const straight=pts.filter(v=>Math.abs(v.z)<20).map(v=>Math.abs(v.x)),width=Math.max(...straight)-Math.min(...straight);assert(Math.abs(width-5)<.3,`A1 straight platform width ${width}`);const widest=pts.reduce((a,b)=>Math.abs(a.x)>Math.abs(b.x)?a:b);assert(widest.z>24.8&&widest.z<=44.9,'A1 flare must be within 20 m of the +Z loop end');console.log(`A1 platform ${side}: straight width ${width.toFixed(3)} m, widest slab at local Z ${widest.z.toFixed(2)} m.`);}
+// West edge of LandsD Nai Wai footbridge I166703159503063C0, sheet 6-NW-17C.
+const lightRailWest=fromHK(816670,831633).x, a1Frame=sample(STOPS[0].s);
+const pointOnStation=new Vector3(),up=new Vector3(0,1,0);
+a1.scene.traverse(mesh=>{
+ if(!mesh.isMesh)return;
+ const positions=mesh.geometry.attributes.position;
+ for(let i=0;i<positions.count;i++){
+  pointOnStation.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld).applyAxisAngle(up,a1Frame.heading);
+  assert(pointOnStation.x+a1Frame.x<lightRailWest,'A1 station clears the Nai Wai Light Rail footbridge');
+ }
+});
+assert(LOOP.center.x+LOOP.outerRadius+3.75<lightRailWest,'A1 roundabout and outer footway clear the footbridge');
+assert.equal(a1Frame.y,1,'A1 platform retains its original road datum');
+for(let c=106;c<=114;c++)assert(sample(fromChainage(c)).y<=.31,'Southern bridge approach retains its LandsD clearance');
+for(let c=84;c<=140;c++)assert(Math.abs(sample(fromChainage(c)).grade)<.065,'Southern bridge approach stays below 6.5% grade');
 
 // Current driving contract supersedes the former sideways-at-rest acceptance test.
 import {driveStep} from './operating.js';
@@ -126,6 +141,7 @@ for(let s=CROSSOVER_START-75;s<LENGTH;s+=.1)assert(Math.abs(returnOffset(s+.01)-
 for(const st of STOPS)assert.equal(laneOffset(st.s,1,[st.id]),1.9,'Express branch remains in through lane');
 const {terminalCurve,depotCurve}=await import('./routes.js');
 for(const curve of [terminalCurve,depotCurve])for(let i=0;i<=100;i++){const p=curve.getPointAt(i/100);assert([p.x,p.y,p.z].every(Number.isFinite),'Shared branch route has finite coordinates');}
+assert(terminalCurve.getSpacedPoints(100).every(p=>p.x+2.5<lightRailWest),'A1 service turnback clears the Light Rail approach');
 console.log('Express, crossover and shared branch route checks passed.');
 
 assert.equal(ribbon(0,0,-1,1).attributes.position.count,0,'Clipped empty ribbons have no invalid vertices');

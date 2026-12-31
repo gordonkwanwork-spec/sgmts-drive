@@ -30,8 +30,8 @@ export function unlitCrossing(g,c,half,{sample,roadSection,ribbon,batch,mats,loo
  add(ribbon(s-half,s+half,-island,island,.02),mats.tactile,'refuge warning tiles');
  for(const dir of [-1,1])stationRefugeNose(batch,sample,s+dir*half,dir,ch);
  const P=(q,lat)=>{const t=sample(q);return new T.Vector3(t.x+t.lx*lat,t.y,t.z+t.lz*lat);};
- // LOOK markings for pedestrians standing on the island, in each half: read facing away from the island.
- for(const L of [-1,1]){const right=[-L*r.lz,L*r.lx],from=[-L*r.tx,-L*r.tz];g.add(lookMarking(s,L*(island+.95),-L,from[0]*right[0]+from[1]*right[1]>0));}
+ // LOOK markings for pedestrians standing on the island, in each half, between the island and the tram's dotted line: read facing away from the island.
+ for(const L of [-1,1]){const right=[-L*r.lz,L*r.lx],from=[-L*r.tx,-L*r.tz];g.add(lookMarking(s,L*(island+.66),-L,from[0]*right[0]+from[1]*right[1]>0));}
  // Plates go on the kerbside railing 1.7 m (停步 STOP) and 2.35 m (留意車輛) beyond each end of the crossing, facing the footway.
  const plates=[];for(const k of [-1,1]){const w=k>0?edge.right:-edge.left;for(const d of [-1,1])for(const [o,mat] of [[1.7,m.stop],[2.35,m.watch]]){const q=s+d*(half+o);plates.push({p:P(q,k*(w+.25)),out:new T.Vector3(r.lx*k,0,r.lz*k),mat});}}
  return plates;}

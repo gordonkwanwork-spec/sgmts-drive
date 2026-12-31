@@ -1,13 +1,22 @@
 // Station-local metres. X increases from the SGMTS cycle track towards the Tuen Ma Line.
 // Positive Z is the near end in the approach view supplied for the square.
-import {STOPS, sample, roadSection, cycleSample, railSample} from './alignment.js';
+import {RAILWAY, STOPS, sample, roadSection, cycleSample, railSample} from './alignment.js';
+import {trackFrame} from './landsd-rail-alignment.js';
 
 const stop = STOPS[1];
 export const rail = railSample(stop.s);
 export const datum = sample(stop.s).groundY;
+export const platformHalfLength=105,platformOuter=17.15;
+export const platformInner=rail.west+1.73;
+export const platformY=(z,side=-1)=>trackFrame(RAILWAY.at(rail.u-z),-side).y+RAILWAY.railHeight+1;
 export const benches=[[-59,35],[-35,-18],[-59,-83]];
-export const portalX = -48;
-export const portalZ = [-77, 64];
+// Keep the western podium and portal approaches tied to the SGMTS forecourt.
+const priorSite=siteCoordinates(83.7437,-723.142);
+export const westSiteX=x=>x+priorSite.x;
+export const westSiteZ=z=>z+priorSite.z;
+export const galleryEaveX=westSiteX(-114);
+export const portalX = westSiteX(-48);
+export const portalZ = [-77,64].map(westSiteZ);
 export const halfWidth = 4;
 export const halfRun = 7;
 export const stairCount = 24;
@@ -26,13 +35,13 @@ export const galleryEdge=Array.from({length:146},(_,i)=>{
  return {...siteCoordinates(r.x+r.lx*offset,r.z+r.lz*offset),y:r.groundY+.3};
 }).sort((a,b)=>a.z-b.z);
 export function galleryY(x,z){
- if(x< -114||x> -90||z<galleryEdge[0].z||z>galleryEdge.at(-1).z)return null;
+ if(x<galleryEaveX||x>westSiteX(-90)||z<galleryEdge[0].z||z>galleryEdge.at(-1).z)return null;
  let lo=0,hi=galleryEdge.length-1;
  while(hi-lo>1){const mid=(lo+hi)>>1;if(galleryEdge[mid].z<z)lo=mid;else hi=mid;}
  const a=galleryEdge[lo],b=galleryEdge[hi],t=(z-a.z)/(b.z-a.z),edge=a.x+(b.x-a.x)*t;
  if(x>edge)return null;
  const base=datum+.49;
- return base+(a.y+(b.y-a.y)*t-base)*(x+114)/(edge+114);
+ return base+(a.y+(b.y-a.y)*t-base)*(x-galleryEaveX)/(edge-galleryEaveX);
 }
 
 // Sample the edge of the actual cycle track. Interpolate by station Z so the square
@@ -72,12 +81,12 @@ export function squareFloor(x,z,fromY) {
  if(Math.abs(x-portalX)<halfWidth && z>portalZ[0] && z<portalZ[1] && fromY<pavingY(x,z)-1.8)
   return passageY(z);
  // Pick the elevated surface only from its stairs or once the walker is upstairs.
- const deck=rail.y+1.15;
- if(Math.abs(x)>3.85&&Math.abs(x)<17.16&&Math.abs(z)<=105){
+ const side=Math.sign(x),deck=platformY(z,side);
+ if(Math.abs(x)>platformInner&&Math.abs(x)<platformOuter+.01&&Math.abs(z)<=platformHalfLength){
   if(Math.abs(Math.abs(x)-10.1)<2.42){
    for(const centre of [-35,35])if(z>=centre-10.16&&z<centre+9.04){
     const step=Math.min(60,1+Math.floor((z-centre+10.16)/.32));
-    return datum+.32+(deck-datum-.32)*step/60;
+    return datum+.32+(platformY(centre+9.04,side)-datum-.32)*step/60;
    }
   }
   if(fromY>deck-.65)return deck;

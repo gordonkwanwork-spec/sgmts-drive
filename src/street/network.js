@@ -2,7 +2,7 @@ import {d6Span} from '../a2-river-alignment.js';
 import {D5_MOUTH} from '../depot.js';
 import {roadDestination} from '../city/destinations.js';
 import {staggerDistance,staggeredCrossing,staggerKerbs} from './staggered-crossing.js';
-import {bayDepth,BAY_HALF} from './bus-layby.js';
+import {bayDepth,BAY_HALF,kerbBay} from './bus-layby.js';
 import {kerbPaint,planKerbZones,planBusStops,mapSightline} from './kerb-restrictions.js';
 import {lookMarkingMesh} from './look-marking.js';
 import {warningBands} from '../city/refuge.js';
@@ -28,9 +28,10 @@ export const PRESETS={
  path:{label:'Footpath only · 3 m',short:'Footpath',carriageway:0,median:0,footpath:1.5,lines:'none'},
 };
 export const FOOTWAYS=['red','grey','buff'];
-export const FINISHES={buff:'Paving · buff',grey:'Paving · grey',red:'Paving · red brick',grass:'Grass / planting'};
+export const FINISHES={buff:'Paving · buff',grey:'Paving · grey',red:'Paving · red brick',asphalt:'Asphalt',grass:'Grass / planting'};
 export const Y={road:.03,raised:.18,area:.17,grass:.05,line:.04},CORNER=6,STEP=1;
-export const presetOf=r=>({...PRESETS[r.preset]||PRESETS.local,...(r.carriageway?{carriageway:r.carriageway,median:r.median||0}:{}),...(r.footpath?{footpath:r.footpath}:{}),...(r.lines?{lines:r.lines}:{})});
+export const presetOf=r=>({...PRESETS[r.preset]||PRESETS.local,...(r.carriageway?{carriageway:r.carriageway,median:r.median||0}:{}),...(r.footpath?{footpath:r.footpath}:{}),...(r.lines?{lines:r.lines}:{}),...(r.lanes?{lanes:r.lanes}:{})});
+export const lanesOf=P=>P.lanes??(P.carriageway>12?2:1);
 // Keep a mountable white disc on narrow access roads. Larger street ends have room for a kerbed island.
 function turningIsland(r,P){
  const outer=r.turningRadius;
@@ -61,13 +62,13 @@ function headProfile(r,P,F){
  return {start,length,point,bend};
 }
 const medianSetback=CORNER+6;
-// Shift lane paint and vehicle paths together as the inverted splitter opens towards the ring.
-// Blend the first metre on either side of the nose into the straight approach.
+// Shift lane paint and vehicle paths together as the approach opens towards the ring.
+// Blend around the old nose so long vehicles track the widening lane without clipping the splitter.
 export function roundaboutLaneShift(road,d){
  let shift=0;
  for(const {nose,dir,slope,width} of road.flares||[]){
-  const u=dir*(d-nose);
-  if(u>-1)shift=Math.max(shift,Math.min(width,(u<1?(u+1)**2/4:u)*slope));
+  const u=dir*(d-nose),blend=7;
+  if(u>-blend)shift=Math.max(shift,Math.min(width,(u<blend?(u+blend)**2/(4*blend):u)*slope));
  }
  return shift;
 }
@@ -95,7 +96,7 @@ export function centreline(pts,radius=BEND){if(pts.length<3)return pts.map(p=>[.
  out.push([...pts.at(-1)]);return out;}
 // Samples every ~STEP m along the centreline: {d,x,z,y,tx,tz,lx,lz}. y follows the ground averaged over ±15 m, so a road that
 // crosses a terrain step ramps instead of jumping.
-export function frames(road,ground=()=>0){const P=centreline(road.pts,road.standard==='sandbox'?Math.max(BEND,halfWidth(road)+6):BEND),run=[0];if(P.length<2)return [];
+export function frames(road,ground=()=>0){const P=centreline(road.pts,road.bendRadius??(road.standard==='sandbox'?Math.max(BEND,halfWidth(road)+6):BEND)),run=[0];if(P.length<2)return [];
  for(let i=1;i<P.length;i++)run.push(run[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));const L=run.at(-1);if(!(L>0))return [];
  const n=Math.max(1,Math.ceil(L/STEP)),F=[];let i=1;
  for(let k=0;k<=n;k++){const d=L*k/n;while(i<P.length-1&&run[i]<d)i++;const a=P[i-1],b=P[i],len=run[i]-run[i-1]||1,u=(d-run[i-1])/len,x=a[0]+(b[0]-a[0])*u,z=a[1]+(b[1]-a[1])*u;
@@ -104,7 +105,23 @@ export function frames(road,ground=()=>0){const P=centreline(road.pts,road.stand
   F.push({d,x,z,tx:tx/l,tz:tz/l,lx:tz/l,lz:-tx/l,g:ground(x,z)});}
  // Sliding ground average keeps city-scale road preparation linear.
  let lo=0,hi=0,sum=0;for(const f of F){while(hi<F.length&&F[hi].d<=f.d+15)sum+=F[hi++].g;while(F[lo].d<f.d-15)sum-=F[lo++].g;f.y=sum/(hi-lo);}
+ if(road.levels?.length>1){
+  const anchors=road.levels.map(([x,z,y])=>({d:nearestOn(F,x,z).d,y})).sort((a,b)=>a.d-b.d);
+  const first=anchors[0],last=anchors.at(-1);
+  let k=1;
+  for(const f of F){
+   if(f.d<first.d){f.y=T.MathUtils.lerp(f.y,first.y,Math.max(0,1-(first.d-f.d)/40));continue;}
+   if(road.featherEndLevel&&f.d>last.d){f.y=T.MathUtils.lerp(f.y,last.y,Math.max(0,1-(f.d-last.d)/40));continue;}
+   while(k<anchors.length-1&&f.d>anchors[k].d)k++;
+   const a=anchors[k-1],b=anchors[k],t=T.MathUtils.clamp((f.d-a.d)/Math.max(.001,b.d-a.d),0,1);
+   f.y=T.MathUtils.lerp(a.y,b.y,t);
+  }
+ }
  if(road.tie){const a=tieFrame(road.tie),delta=a.y-F[0].y;for(const f of F){const t=Math.min(1,f.d/40),u=t*t*(3-2*t);f.y+=delta*(1-u);f.crossSlope=a.slope*(1-u);}}
+ // A surveyed connection levels to an imported road or bridge at the end.
+ if(road.endLevel){const {y,length}=road.endLevel,delta=y-F.at(-1).y;
+  for(const f of F){const t=Math.max(0,1-(L-f.d)/length);f.y+=delta*t*t*(3-2*t);}
+ }
  // A closed ring (roundabout) sits level, so every arm meets it at the same height.
  if(road.loop){
   // A common tangent at the repeated end point closes the asphalt, kerb and paint at every lateral.
@@ -115,6 +132,19 @@ export function frames(road,ground=()=>0){const P=centreline(road.pts,road.stand
  return F;}
 export function frameAt(F,d){const L=F.at(-1).d,u=Math.max(0,Math.min(L,d))/L*(F.length-1),i=Math.min(F.length-2,Math.floor(u)),k=u-i,a=F[i],b=F[i+1],m=(p,q)=>p+(q-p)*k;
  return {d,x:m(a.x,b.x),z:m(a.z,b.z),y:m(a.y,b.y),tx:m(a.tx,b.tx),tz:m(a.tz,b.tz),lx:m(a.lx,b.lx),lz:m(a.lz,b.lz),crossSlope:m(a.crossSlope||0,b.crossSlope||0)};}
+function roundaboutSplitter(o,dir,nose,tip,width){
+ const half=o.P.median/2,start=nose-dir*half,cap=Math.min(width,2.5),shoulder=tip-dir*cap;
+ const at=(d,lat)=>{const f=frameAt(o.F,d);return [f.x+f.lx*lat,f.z+f.lz*lat];};
+ const side=sign=>Array.from({length:12},(_,i)=>{
+  const t=i/12;
+  return at(start+(shoulder-start)*t,sign*(half+(width-half)*t*t*(3-2*t)));
+ });
+ const front=Array.from({length:21},(_,i)=>{
+  const a=Math.PI*i/20;
+  return at(shoulder+dir*cap*Math.sin(a),-width*Math.cos(a));
+ });
+ return {start,nose,tip,dir,outline:[...side(-1),...front,...side(1).reverse()]};
+}
 // Nearest sample to (x,z): {f, lat, along-distance d}.
 export function nearestOn(F,x,z){let best=null,bd=Infinity;for(const f of F){const q=(f.x-x)**2+(f.z-z)**2;if(q<bd){bd=q;best=f;}}
  const along=(x-best.x)*best.tx+(z-best.z)*best.tz,f=frameAt(F,best.d+along);return {f,d:f.d,lat:(x-f.x)*f.lx+(z-f.z)*f.lz,dist:Math.hypot(x-f.x,z-f.z)};}
@@ -123,6 +153,8 @@ export function nearestOn(F,x,z){let best=null,bd=Infinity;for(const f of F){con
 const JOIN=1,DEFAULT_GROUND={},junctionCache=new WeakMap(),maskCache=new WeakMap();
 const networkSig=n=>n?JSON.stringify(n):'';
 function computeJunctions(network,ground){const all=(network?.roads||[]).map(r=>({r:{...r,crossings:[],midblocks:[],staggers:new Map(),signalCrossings:[],junctionDistances:r.tie?[0]:[]},P:presetOf(r),F:frames(r,ground)})).filter(o=>o.F.length>1),out=[];
+ // Flatten the street crown into the two flat bridge approaches.
+ for(const {r,F} of all)if(r.tinWahApproach)r.junctionDistances.push(F.at(-1).d);
  for(const {r,P,F} of all)if(r.turningRadius){r.turningTangent=headProfile(r,P,F).start;r.junctionDistances.push(headMouth(r,P,F.at(-1).d));}
  for(const A of all)for(const end of [0,1]){const e=end?A.F.at(-1):A.F[0];
   for(const B of all){if(B===A)continue;const n=nearestOn(B.F,e.x,e.z);if(n.dist>JOIN||n.d<2||n.d>B.F.at(-1).d-2)continue;
@@ -135,20 +167,26 @@ function computeJunctions(network,ground){const all=(network?.roads||[]).map(r=>
  const levelled=new Set();
  for(const j of out){const key=j.B.r.id+'@'+Math.round(j.at.d/5),again=levelled.has(key);levelled.add(key);const end=j.end?j.A.F.at(-1):j.A.F[0],cs=[corner(j,1),corner(j,-1)].filter(Boolean),aReach=Math.max(...cs.map(c=>c.uA)),bReach=Math.max(...cs.map(c=>Math.abs(c.tB)));
   for(const [road,at,reach] of [[j.A,end.d,aReach],[j.B,j.at.d,bReach]])if(!(again&&road===j.B))for(const f of road.F){const d=Math.abs(f.d-at),u=Math.min(1,Math.max(0,(d-reach)/20)),v=road===j.B||j.B.ring?Math.min(1,Math.max(0,(d-reach)/50)):u;f.y=j.at.y*(1-v)+f.y*v;// the host regains its grade over 50 m
-   if(road.r.standard==='sandbox'&&u<1&&!(road===j.B&&j.B.ring)){const axis=road===j.B?[j.at.tx,j.at.tz]:j.end?[-j.a[0],-j.a[1]]:j.a,along=f.d-at;f.x=(j.at.x+axis[0]*along)*(1-u)+f.x*u;f.z=(j.at.z+axis[1]*along)*(1-u)+f.z*u;const tx=axis[0]*(1-u)+f.tx*u,tz=axis[1]*(1-u)+f.tz*u,l=Math.hypot(tx,tz);f.tx=tx/l;f.tz=tz/l;f.lx=f.tz;f.lz=-f.tx;}
+   // The surveyed hillside curve is already smooth. A shorter straight throat avoids
+   // creating a second bend where a frontage street ties into the curve.
+   const keepCurve=road===j.B&&road.r.smoothJunctionPlan&&!j.B.ring;
+   const t=keepCurve?T.MathUtils.clamp((d-Math.min(reach,4))/34,0,1):u;
+   const w=keepCurve?t*t*(3-2*t):t;
+   if(road.r.standard==='sandbox'&&w<1&&!(road===j.B&&j.B.ring)){const axis=road===j.B?[j.at.tx,j.at.tz]:j.end?[-j.a[0],-j.a[1]]:j.a,along=f.d-at;f.x=(j.at.x+axis[0]*along)*(1-w)+f.x*w;f.z=(j.at.z+axis[1]*along)*(1-w)+f.z*w;const tx=axis[0]*(1-w)+f.tx*w,tz=axis[1]*(1-w)+f.tz*w,l=Math.hypot(tx,tz);f.tx=tx/l;f.tz=tz/l;f.lx=f.tz;f.lz=-f.tx;}
   }
  }
- for(const {A,B,at,a,end} of out)if(B.ring&&A.P.median&&A.r.standard==='sandbox'){
+ for(const j of out){const {A,B,at,a,end}=j;if(!B.ring||!A.P.median||A.r.standard!=='sandbox')continue;
   const dir=end?1:-1,joinD=end?A.F.at(-1).d:0;
   const sin=Math.abs(a[0]*at.lx+a[1]*at.lz)||1;
   const line=joinD-dir*(B.P.carriageway/(2*sin)-.25);
   const width=A.P.median/2+.30,nose=line-dir*medianSetback;
   (A.flares??=[]).push({dir,nose,width,slope:width/(medianSetback-.9)});
+  j.splitter=roundaboutSplitter(A,dir,nose,line-dir*.9,width);
  }
  // Control (TPDM V3 5.6): signals at every crossroads and at the major T-junctions (Gordon, 16 Nov): a dual carriageway meeting
  // anything, or a street (not a 3 m-footway access road) meeting a dual carriageway. Other joins are priority junctions (give
  // way), or roundabout entries where the host is a ring.
- const major=j=>j.A.P.median>0||j.B.P.median>0&&j.A.P.footpath>3;
+ const major=j=>j.B.r.signalJunctions||j.A.P.median>0||j.B.P.median>0&&j.A.P.footpath>3;
  for(const j of out)j.signal=!j.B.r.loop&&(major(j)||out.some(k=>k!==j&&k.B===j.B&&Math.abs(k.at.d-j.at.d)<5));
  for(const j of out)if(!j.B.r.loop&&out.some(k=>k!==j&&k.signal&&k.B===j.B&&Math.abs(k.at.d-j.at.d)<5))j.signal=true;// one control per junction
  for(const j of out){j.A.r.junctionDistances.push(j.end?j.A.F.at(-1).d:0);j.B.r.junctionDistances.push(j.at.d);
@@ -163,11 +201,17 @@ function computeJunctions(network,ground){const all=(network?.roads||[]).map(r=>
  // Both arms of a crossroads share them (j.host = {lo, hi} chainages on the host): beyond the outermost kerb return on each side.
  for(const j of out)if(j.hostX!=null&&!j.host){const g=out.filter(k=>k.hostX!=null&&k.B===j.B&&Math.abs(k.at.d-j.at.d)<5),host={lo:Math.min(...g.map(k=>k.at.d-k.hostX)),hi:Math.max(...g.map(k=>k.at.d+k.hostX))};
   const shift=staggerDistance(j.B.P.median);host.lo-=shift;host.hi+=shift;
-  for(const k of g)k.host=host;for(const dd of [host.lo,host.hi])if(!j.B.r.crossings.some(c=>Math.abs(c-dd)<6)){j.B.r.crossings.push(dd);j.B.r.signalCrossings.push(dd);
+  for(const k of g)k.host=host;
+  const terminal=j.B.r.turningRadius&&host.hi>j.B.F.at(-1).d-60;
+  const landings=terminal&&j.B.r.terminalSignalCrossing===false?[host.lo]:[host.lo,host.hi];
+  for(const dd of landings)if(!j.B.r.crossings.some(c=>Math.abs(c-dd)<6)){j.B.r.crossings.push(dd);j.B.r.signalCrossings.push(dd);
    if(shift){const outward=dd===host.lo?-1:1;j.B.r.staggers.set(dd,staggeredCrossing(dd,-outward,outward,j.B.P.median));}}}
- // These three divided-road junctions have open frontage on both sides of the lower-chainage host approach.
- const footbridges=[];
- for(const [arm,host] of [['city-d1-east','city-d3-d1'],['city-tin-ha','city-hatsuen-east'],['city-d8-east','city-tin-ha']]){
+ // These divided-road junctions have open frontage on both sides of the lower-chainage host approach.
+ const footbridges=all.filter(({r})=>r.footbridgeFromEnd).map(o=>{
+  const d=o.F.at(-1).d-o.r.footbridgeFromEnd;
+  return {o,d,frame:frameAt(o.F,d)};
+ });
+ for(const [arm,host] of [['city-d1-east','city-d3-d1'],['city-tin-ha','city-hatsuen-east']]){
   const j=out.find(k=>k.A.r.id===arm&&k.B.r.id===host&&k.host);if(!j)continue;
   const o=j.B,d=j.host.lo,r=o.r;
   footbridges.push({o,d,frame:frameAt(o.F,d)});
@@ -177,7 +221,8 @@ function computeJunctions(network,ground){const all=(network?.roads||[]).map(r=>
  // approach's vehicle stop line and primary/secondary heads for the junction.
  for(const j of out)if(j.host&&j.B.P.median&&!out.some(k=>k!==j&&k.host===j.host)){
   const r=j.B.r;
-  if(!footbridges.some(b=>b.o===j.B&&b.d===j.host.lo)){
+  // A turning head can suppress the far landing. Keep the only usable crossing.
+  if(r.signalCrossings.includes(j.host.hi)&&!footbridges.some(b=>b.o===j.B&&b.d===j.host.lo)){
    r.crossings=r.crossings.filter(d=>d!==j.host.lo);
    r.signalCrossings=r.signalCrossings.filter(d=>d!==j.host.lo);
    r.staggers.delete(j.host.lo);
@@ -193,7 +238,7 @@ function computeJunctions(network,ground){const all=(network?.roads||[]).map(r=>
    const n=Math.ceil(gap/220);
    for(let k=1;k<n;k++){
     let d=limits[i-1]+k*gap/n;
-    if(r.busLayby&&Math.abs(d-r.busLayby.at)<36)d=r.busLayby.at+(d<r.busLayby.at?-36:36);
+    for(const bay of [r.busLayby,r.taxiLayby])if(bay&&Math.abs(d-bay.at)<36)d=bay.at+(d<bay.at?-36:36);
     const shift=staggerDistance(P.median);
     if(shift)d-=shift/2; // centre the two legs about the selected midblock site
     if(shift)r.staggers.set(d,staggeredCrossing(d,1,-1,P.median));
@@ -260,9 +305,9 @@ let activeSurface=()=>null;
 export const streetHeight=(x,z)=>activeSurface(x,z);
 // Index mesh bounds first. Only neighbourhoods that receive a height query need triangle
 // indices, and the vertex coordinates stay in the same buffers used for rendering.
-export function surfaceSampler(meshes){
- const coarseSize=128,cellSize=16,coarse=new Map(),wideMeshes=[];
- const key=(x,z)=>x+','+z;
+export function surfaceSampler(meshes,cellSize=16){
+ const coarseSize=128,coarse=new Map(),wideMeshes=[];
+ const key=(x,z)=>x*1048576+z;
  function indexBounds(map,wide,item,size,minX,minZ,maxX,maxZ){
   const x0=Math.floor(minX/size),z0=Math.floor(minZ/size);
   const x1=Math.floor(maxX/size),z1=Math.floor(maxZ/size);
@@ -321,12 +366,13 @@ export function surfaceSampler(meshes){
 }
 
 // mats: {road, walk, walkGrey, walkBuff, grass, white, kerb} (environment.js materials; plain fallbacks otherwise).
-export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false}={}){const g=new T.Group();g.name='Drawn street network';if(!network){activeSurface=()=>null;return g;}
+export function* networkStages(network,{mats={},ground=()=>0,continuousKerbs=false,compactKerbs=false}={}){const g=new T.Group();g.name='Drawn street network';if(!network){activeSurface=()=>null;return g;}
  const fallback=(c,r=.95)=>new T.MeshStandardMaterial({color:c,roughness:r});
  const M={yellow:mats.yellow||fallback(0xf2c230,.7),road:mats.road||fallback(0x4b4f4d,.9),red:mats.walk||fallback(0x97604f),grey:mats.walkGrey||fallback(0x8d918c),buff:mats.walkBuff||fallback(0xb5a98c),grass:mats.grass||fallback(0x55663c,1),white:mats.white||fallback(0xece8d3,.8),kerb:mats.concrete||Object.assign(fallback(0xc6c2ac,.9),{side:T.DoubleSide})};// kerb faces are seen from either side
  const jointMat=mats.kerbJoint||fallback(0x656960,1);
  const flatMats=new Set([M.road,M.red,M.grey,M.buff,M.grass,M.white,M.yellow,mats.busBay,mats.tactile,mats.channel].filter(Boolean)),out=sink(m=>flatMats.has(m)),edges=[],islandKerbs=[],{roads,joins}=junctions(network,ground),cuts=new Map(),starts=new Map();// cuts: road → side → [[d0,d1]] footpath gaps; starts: road → end → {carriageway, footpath by corner}
- function addKerb(length,point){if(length>120){for(let a=0;a<length;a+=120)addKerb(Math.min(120,length-a),t=>point(a+t));return;}for(const [i,g] of sweptKerbs(length,point,{continuous:continuousKerbs}).entries()){out.raw(i?jointMat:M.kerb,g.attributes.position.array,g.index.array);g.dispose();}}
+ function addKerb(length,point){if(length>120){for(let a=0;a<length;a+=120)addKerb(Math.min(120,length-a),t=>point(a+t));return;}for(const [i,g] of sweptKerbs(length,point,{continuous:continuousKerbs,compact:compactKerbs}).entries()){out.raw(i?jointMat:M.kerb,g.attributes.position.array,g.index.array);g.dispose();}}
+ yield;
  for(const j of joins){const cs=[1,-1].map(c=>({c,k:corner(j,c)})).filter(x=>x.k);
   const along=cs.map(x=>j.at.d+x.k.tB);
   if(along.length===2){
@@ -362,7 +408,6 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
  // ---- City (sandbox-standard) carriageways: crossfall, central median, Hong Kong road markings (sandbox ROAD-MARKINGS-GUIDE.md).
  const up=(mat,pts)=>{const a=pts.reduce((t,p,i)=>{const q=pts[(i+1)%pts.length];return t+p[0]*q[2]-q[0]*p[2];},0);out.tri(mat,a>0?pts:[...pts].reverse());};// a face-up polygon
  const paint=(o,mat,d,l,lift=.01)=>{const f=frameAt(o.F,d);return [f.x+f.lx*l,f.y+streetLevel(o.r,d,l)+(f.crossSlope||0)*l+lift,f.z+f.lz*l];};
- const lanesOf=P=>P.carriageway>12?2:1;
  // Junction control hardware (signal poles, Give Way signs) as data for environment.js: {kind, x, y, z, yaw, …}, front = local −Z.
  const controls=[],spot=(o,d,lat,lift=0)=>{const f=frameAt(o.F,d);return {x:f.x+f.lx*lat,y:f.y+streetLevel(o.r,d,lat)+(f.crossSlope||0)*lat+lift,z:f.z+f.lz*lat};};
  const toward=(x,z)=>Math.atan2(-x,-z),facing=(o,d,dir)=>{const f=frameAt(o.F,d);return toward(-dir*f.tx,-dir*f.tz);};// facing: toward drivers travelling dir
@@ -370,6 +415,27 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
  // footway, with rounded brick noses at least 6 m long (refuge and signal poles stand there) and, between the noses, a raised
  // concrete planter (walls 350 mm above the paving, 250 mm in from the kerb) planted with shrubs by city-details.js.
  const refugeRails=[],refugeBollards=[],planters=[],refugeCrossings=new Set();
+ function paveSplitter(o,{dir,outline},paving){
+  const {r,F,P}=o,half=P.median/2;
+  const edge=[],floor=[];
+  for(const [i,[x,z]] of outline.entries()){
+   const a=outline[Math.max(0,i-1)],b=outline[Math.min(outline.length-1,i+1)];
+   const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   const {f,d,lat}=nearestOn(F,x,z),seam=i===0||i===outline.length-1;
+   const nx=seam?f.lx*(i===0?1:-1):dir*dz/length,nz=seam?f.lz*(i===0?1:-1):-dir*dx/length;
+   const y=f.y+streetLevel(r,d,half)+.15,base=f.y+streetLevel(r,d,lat);
+   edge.push({x,z,nx,nz,y,base,s:i===0?0:edge[i-1].s+Math.hypot(x-a[0],z-a[1])});
+   floor.push([x+nx*.125,y,z+nz*.125]);
+  }
+  const length=edge.at(-1).s;
+  addKerb(length,t=>{
+   const i=edge.findIndex(p=>p.s>=t&&p.s>0||p.s===length),a=edge[i-1],b=edge[i],u=(t-a.s)/(b.s-a.s);
+   const lerp=k=>a[k]+(b[k]-a[k])*u;
+   return {x:lerp('x'),z:lerp('z'),nx:lerp('nx'),nz:lerp('nz'),y:lerp('y'),base:lerp('base')};
+  });
+  const triangles=T.ShapeUtils.triangulateShape(floor.map(([x,,z])=>new T.Vector2(x,z)),[]);
+  out.raw(paving,floor.flat(),triangles.flat());
+ }
  function median(o,p,q,m,open0=false,open1=false,pave=M.red,allowPlanting=true){const {r,F}=o,R=m/2,a=open0?p:p+R,b=open1?q:q-R,K=.15,edge=(d,sd)=>{const f=frameAt(F,d);return f.y+streetLevel(r,d,sd*R)+(f.crossSlope||0)*sd*R;},top=d=>streetLevel(r,d,R)+K;
   for(const sd of [-1,1]){addKerb(b-a,t=>{const d=a+t,f=frameAt(F,d),base=edge(d,sd);return {x:f.x+f.lx*sd*R,z:f.z+f.lz*sd*R,nx:-f.lx*sd,nz:-f.lz*sd,y:base+K,base};});
    strip(out,mats.channel||M.kerb,F,a,b,sd*(R+.3),sd*R,(d,l)=>streetLevel(r,d,l)+.001);}
@@ -381,7 +447,14 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
    strip(out,mats.soil||M.grass,F,pa,pb,-wi,wi,d=>top(d)+H-.06);
    for(const [d,dir] of [[pa,-1],[pb,1]]){const f=frameAt(F,d),y0=f.y+top(d),pt=(l,y)=>[f.x+f.lx*l,y,f.z+f.lz*l],pos=[...pt(-wo,y0),...pt(wo,y0),...pt(-wo,y0+H),...pt(wo,y0+H)],idx=dir>0?[0,1,2,1,3,2]:[0,2,1,1,2,3];out.raw(M.kerb,pos,idx);
     up(M.kerb,[pt(-wo,y0+H),pt(wo,y0+H),[f.x+f.lx*wo+f.tx*dir*-.15,y0+H,f.z+f.lz*wo+f.tz*dir*-.15],[f.x-f.lx*wo+f.tx*dir*-.15,y0+H,f.z-f.lz*wo+f.tz*dir*-.15]]);}
-   planters.push({road:r.id,F,from:pa+.15,to:pb-.15,width:2*wi,y:d=>top(d)+H-.06});}
+   planters.push({road:r.id,F,from:pa+.15,to:pb-.15,width:2*wi,y:d=>top(d)+H-.06});
+   if(r.medianRailing){
+    const steps=Math.ceil((pb-pa)/4);
+    refugeRails.push(Array.from({length:steps+1},(_,i)=>{
+     const f=frameAt(F,pa+(pb-pa)*i/steps);
+     return new T.Vector3(f.x,f.y+top(f.d)+H-.06,f.z);
+    }));
+   }}
   for(const [c,dir] of [[a,-1],[b,1]]){if(dir<0?open0:open1)continue;const f=frameAt(F,c),base=edge(c,1),at=(phi,rad)=>[f.x+f.tx*dir*rad*Math.cos(phi)+f.lx*rad*Math.sin(phi),f.z+f.tz*dir*rad*Math.cos(phi)+f.lz*rad*Math.sin(phi)];
    addKerb(Math.PI*R,t=>{const phi=-Math.PI/2+t/R,[x,z]=at(phi,R);return {x,z,nx:-dir*f.tx*Math.cos(phi)-f.lx*Math.sin(phi),nz:-dir*f.tz*Math.cos(phi)-f.lz*Math.sin(phi),y:base+K,base};});
    {const ch=mats.channel||M.kerb;for(let i=0;i<12;i++){const p0=-Math.PI/2+i*Math.PI/12,p1=p0+Math.PI/12,pt=(phi,rad)=>{const [x,z]=at(phi,rad);return [x,base+.001,z];};up(ch,[pt(p0,R),pt(p1,R),pt(p1,R+.3),pt(p0,R+.3)]);}}// the 300 mm channel runs on round the nose and joins up
@@ -439,11 +512,6 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
     // TS102 Give Way sign on the nearside, 0.6 m behind the kerb: 1.5 m before the line (guide §6), or just clear of the kerb return
     const s=j.end?s1:s0,t=s?.foot?.[-1],d=t==null?line-dir*1.5:dir>0?Math.min(line-1.5,L-t-.5):Math.max(line+1.5,t+.5);
     controls.push({kind:'giveway',...spot(o,d,dir*(h+.6)),yaw:facing(o,d,dir)});}}
-  if(r.turningRadius){
-   const d=headMouth(r,P,L)-1;
-   anchors.push({d,dir:1,kind:'head'});
-   controls.push({kind:'giveway',...spot(o,d-1.5,h+.6),yaw:facing(o,d-1.5,1)});
-  }
   for(const j of joins.filter(j=>j.B===o&&j.host)){const a=j.host.lo-3.65,b=j.host.hi+3.65;if(anchors.some(x=>Math.abs(x.d-a)<1))continue;
    const arms=joins.filter(k=>k.B===o&&k.signal&&Math.abs(k.at.d-j.at.d)<5),turns=dir=>({straight:true,left:arms.some(k=>k.side===dir),right:arms.some(k=>k.side===-dir)});// a side road on the driver's left (lateral sign = travel direction) is a left turn
    anchors.push({d:a,dir:1,kind:'stop',turns:turns(1)},{d:b,dir:-1,kind:'stop',turns:turns(-1)});cuts.push([a,b]);}
@@ -473,7 +541,7 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
    for(const [p,q] of segs(lo,hi,zones.map(z=>[z.a,z.b]))){const below=zones.some(z=>z.dir<0&&Math.abs(z.b-p)<.01),above=zones.some(z=>z.dir>0&&Math.abs(z.a-q)<.01);
     if(!below&&above)for(let e=q+2-ln.off;e-ln.on>p-1e-6;e-=pitch)marks.push([e-ln.on,e]);
     else for(let st=below?p-2+ln.off:p+ln.off/2;st+ln.on<q+1e-6;st+=pitch)marks.push([st,st+ln.on]);}
-   for(const [a,b] of marks)for(const [p,q] of segs(Math.max(a,lo),Math.min(b,hi),[...cuts,...holes]))strip(out,W,F,p,q,ln.l-.05,ln.l+.05,(d,x)=>streetLevel(r,d,x)+.008,o.flares?d=>Math.sign(ln.l)*roundaboutLaneShift(o,d):null);}
+   for(const [a,b] of marks)for(const [p,q] of segs(Math.max(a,lo),Math.min(b,hi),[...cuts,...holes]))strip(out,W,F,p,q,ln.l-.075,ln.l+.075,(d,x)=>streetLevel(r,d,x)+.013,o.flares?d=>Math.sign(ln.l)*roundaboutLaneShift(o,d):null);}
   const halfOf=dir=>[dir*(m?m/2+.15:.05),dir*(h-.15)];// approach (dir) or exit (−dir) half, kerb to centre line / median
   for(const A of anchors){const sg=A.dir,[l0,l1]=halfOf(sg);
    if(A.d<lo-1||A.d>hi+1)continue;
@@ -482,25 +550,8 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
     const nl=P.lines==='lanes'?lanesOf(P):1;for(const back of [17,47]){const dc=A.d-sg*back;if(dc<lo+2||dc>hi-2||holes.some(([p,q])=>dc>p-2&&dc<q+2))continue;
      for(let k=0;k<nl;k++){const lat=sg*(m/2+(h-m/2)/nl*(k+.5)),T=A.turns||{straight:true,left:true,right:true},g=glyph(nl===1?T:k===nl-1?{straight:T.straight||!T.left,left:T.left}:{straight:T.straight||!T.right,right:T.right});// kerb lane: left (+ ahead), offside: right (+ ahead)
       for(const poly of g)up(W,poly.map(([x,y])=>paint(o,W,dc+sg*x,lat+sg*y,.011)));}}}
-   if(A.kind==='giveway'||A.kind==='ring'||A.kind==='head'){
-    if(A.kind==='head'){
-     // One arrow per lane at the throat, behind the Give Way triangles, facing its direction of travel.
-     const lanes=lanesOf(P),d=A.d-10;
-     if(d>lo+2)for(const dir of [-1,1])for(let k=0;k<lanes;k++){
-      const lat=dir*(m/2+(k+.5)*(h-m/2)/lanes);
-      for(const poly of glyph({straight:true}))up(W,poly.map(([x,l])=>paint(o,W,d+dir*x,lat+dir*l,.018)));
-     }
-     if(medians.length)paintedSplitter(o,A.d-.9,1,medians.at(-1)[1],m);
-     for(const back of [0,.4])for(let lat=.10;lat<h-.15;lat+=.9){
-      const end=Math.min(h-.10,lat+.60);
-      up(W,[[0,lat],[0,end],[.2,end],[.2,lat]].map(([d,l])=>paint(o,W,A.d-back-d,l,.018)));
-     }
-    }
+   if(A.kind==='giveway'||A.kind==='ring'){
     if(A.kind==='ring'){
-     if(medians.length){
-      const nose=A.j.end?medians.at(-1)[1]:medians[0][0];
-      paintedSplitter(o,A.d-sg*.9,sg,nose,m);
-     }
      // Sweep RM1013 from the arm centre to the actual nearside kerb-return tangent.
      const j=A.j,{ox,oz,R}=j.B.ring,entry=corner(j,-1),outer=R+j.B.P.carriageway/2;
      const angle=Math.atan2(j.at.z-oz,j.at.x-ox),end=Math.atan2(entry.arc[0][1]-oz,entry.arc[0][0]-ox);
@@ -549,6 +600,13 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
     }
    }
   }
+  if(r.turningRadius){
+   const d=headMouth(r,P,L)-11,lanes=lanesOf(P);
+   if(d>lo+2)for(const dir of [-1,1])for(let k=0;k<lanes;k++){
+    const lat=dir*(m/2+(k+.5)*(h-m/2)/lanes);
+    for(const poly of glyph({straight:true}))up(W,poly.map(([x,l])=>paint(o,W,d+dir*x,lat+dir*l,.018)));
+   }
+  }
  }
  // One city carriageway: crossfall from the centre (or each median edge) to the kerbs, the median, and its markings.
  function carriageway(o,c0,c1,s0,s1){const {r,P,F}=o,L=F.at(-1).d,h=P.carriageway/2,m=P.median||0,lvl=(d,l)=>streetLevel(r,d,l);
@@ -568,6 +626,7 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
   for(const [a,b] of m?[[-h,-m/2],[m/2,h]]:[[-h,0],[0,h]])strip(out,M.road,F,c0,asphaltEnd,a,b,lvl);
   if(m)for(const [p,q] of minus(c0,asphaltEnd,medians.map(([p,q])=>[p+m/2,q-m/2])))for(const [a,b] of [[-m/2,0],[0,m/2]])strip(out,M.road,F,p,q,a,b,lvl);// across median gaps, and under the round noses
   const span=d6Span(r,F,h+P.footpath);
+  const splitters=joins.filter(j=>j.A===o&&j.splitter).map(j=>j.splitter);
   for(const [p,q] of medians){
    let openStart=r.tie&&p<.01,openEnd=r.endTie&&q>L-.01;
    let paving=M.red;
@@ -580,7 +639,12 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
     refugeCrossings.add(r.id+'@'+d);
     if(r.staggers.has(d)){openStart ||= atStart;openEnd ||= atEnd;}
    }
-   if(span&&p<span[1]&&q>span[0]){
+   const splitter=splitters.find(s=>Math.abs((s.dir>0?q:p)-s.nose)<.01);
+   if(splitter){
+    const {start,dir}=splitter,concrete=mats.channel||M.grey;
+    median(o,dir>0?p:start,dir>0?start:q,m,dir<0||openStart,dir>0||openEnd,concrete,false);
+    paveSplitter(o,splitter,concrete);
+   }else if(span&&p<span[1]&&q>span[0]){
     const start=Math.max(p,span[0]),end=Math.min(q,span[1]);
     if(p<start)median(o,p,start,m,openStart,true,paving);
     median(o,start,end,m,start>p||openStart,end<q||openEnd,M.grey,false);
@@ -595,6 +659,7 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
    if(!cuts.has(d5))cuts.set(d5,{1:[],[-1]:[]});
    cuts.get(d5)[sd].push([gate.d-6.2,gate.d+6.2]);
   }}
+ yield;
  for(const o of roads){const {r,P,F}=o,L=F.at(-1).d,h=P.carriageway/2,fw=M[r.footway||'red'],gap=cuts.get(o)||{1:[],[-1]:[]},s0=starts.get(r.id+':0'),s1=starts.get(r.id+':1');
   const c0=s0?s0.carriageway:0,c1=L-(s1?s1.carriageway:0);
   if(h>0&&r.standard==='sandbox')carriageway(o,c0,c1,s0,s1);
@@ -618,7 +683,7 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
   }
   for(const sd of o.ring?[1]:[1,-1]){const a=s0?s0.foot[sd*1]??0:0,b=Math.min(L-(s1?s1.foot[-sd]??0:0),r.turningRadius?headProfile(r,P,F).start:L);// corner c is A's own lateral; at the far end the sides swap
    // Shift this side's paving, channel and kerb together, leaving the through lanes on their original alignment.
-   const bay=r.busLayby?.side===sd?r.busLayby:null;
+   const bay=kerbBay(r,sd);
    const kerbFrames=bay?F.map(f=>{
     const shift=sd*bayDepth(r,sd,f.d);
     return shift?{...f,x:f.x+f.lx*shift,z:f.z+f.lz*shift,y:f.y+(f.crossSlope||0)*shift}:f;
@@ -634,9 +699,25 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
     const landings=r.crossings.map(c=>r.staggers.get(c)?.centre(sd)??c);
     const level=hk?Object.assign((d,l)=>streetLevel(r,d,l),{breaks:landings.flatMap(c=>[c-3.3,c-1.5,c+1.5,c+3.3])}):Y.raised;
     if(hk&&h){strip(out,fw,kerbFrames,p,q,lo+sd*.125,lo+sd*1.8,level);strip(out,fw,kerbFrames,p,q,lo+sd*1.8,hi,level);}else strip(out,fw,kerbFrames,p,q,lo,hi,level);
-    if(h>0&&hk){const point=t=>{const f=frameAt(kerbFrames,p+t);return {x:f.x+f.lx*lo,z:f.z+f.lz*lo,nx:f.lx*sd,nz:f.lz*sd,y:f.y+streetLevel(r,p+t,lo+sd*.00001)+(f.crossSlope||0)*lo,base:f.y+Y.road+(f.crossSlope||0)*lo};};addKerb(q-p,point);edges.push({road:r,kind:'edge',side:sd,from:p,to:q,length:q-p,point,ringAtLo:p===a && !!s0?.roundabout,ringAtHi:q===b && !!s1?.roundabout,crossings:landings.filter(c=>c>p&&c<q).map(c=>c-p)});strip(out,mats.channel||M.kerb,kerbFrames,p,q,lo-sd*.3,lo,Y.road+.001);}
+    if(h>0&&hk){const point=t=>{const f=frameAt(kerbFrames,p+t);return {x:f.x+f.lx*lo,z:f.z+f.lz*lo,nx:f.lx*sd,nz:f.lz*sd,y:f.y+streetLevel(r,p+t,lo+sd*.00001)+(f.crossSlope||0)*lo,base:f.y+Y.road+(f.crossSlope||0)*lo};};addKerb(q-p,point);edges.push({road:r,kind:'edge',side:sd,from:p,to:q,length:q-p,point,ringAtLo:p===a && !!s0?.roundabout,ringAtHi:q===b && !!s1?.roundabout,crossings:landings.filter(c=>c>p&&c<q).map(c=>c-p)});strip(out,mats.channel||M.kerb,kerbFrames,p,q,lo-sd*.3,lo,(d,l)=>streetLevel(r,d,l)+.006);}
     else if(h>0)face(out,M.kerb,kerbFrames,p,q,lo,Y.road,Y.raised,-sd);
     face(out,M.kerb,kerbFrames,p,q,hi,-.3,hk?streetLevel(r,0,hi):Y.raised,sd);}}}
+ // San Wai frontage sits above D8. Retain both sides of its fill where
+ // the lower road cuts into the surveyed hillside.
+ const frontage=roads.find(o=>o.r.id==='city-route10-west-service');
+ if(frontage){
+  const {P,F}=frontage,edge=P.carriageway/2+P.footpath;
+  const start=nearestOn(F,-155,-1770).d,end=nearestOn(F,-245,-2220).d;
+  for(const side of [-1,1]){
+   const l=side*edge;
+   face(out,M.kerb,F,start,end,l,-12,-.3,side);
+   if(side<0){
+    face(out,M.kerb,F,start,end,l,.18,.97,-side);
+    face(out,M.kerb,F,start,end,l-.22,.18,.97,side);
+    strip(out,M.kerb,F,start,end,l-.22,l,.97);
+   }
+  }
+ }
  // Traffic signals at the city crossroads (sandbox LAYOUTS.md, TPDM V4 2.2.3.1). Each approach: a primary on the nearside kerb 1 m
  // beyond its stop line, carrying the pedestrian head for that crossing; a second primary on the median nose of a divided road; a
  // pedestrian pole at the crossing's far kerb; and its secondary back to back on the opposite approach's offside pole (the median
@@ -668,21 +749,26 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
   if(rows.length)directionSigns.push({...spot(o,d,dir*(o.P.carriageway/2+o.P.footpath/2)),yaw:facing(o,d,dir)+Math.PI,
    road:o.r.id,site:{o,d,dir},diagram:rows.length>1 && o.P.carriageway>=12?'junction':null,rows});
  };
- // Use the actual kerb arc to fit the exit flag on the road-facing edge of the footway.
+ // Fit each exit flag against the actual divider or kerb geometry.
  const flagSite=(j,k,dir,turn,destination,roundabout=false)=>{
   if(!k||!destination)return;
   const p=k.arc[Math.floor(k.arc.length*.53)],nx=(k.centre[0]-p[0])/k.radius,nz=(k.centre[1]-p[1])/k.radius;
   const name=/^(Road (D\d+))\b/.exec(j.A.r.name||'');
-  directionSigns.push({x:p[0]+nx*1.6,z:p[1]+nz*1.6,y:j.at.y+Y.raised+.04,corner:k,
+  const f=j.splitter&&frameAt(j.A.F,j.splitter.tip-j.splitter.dir*3.5);
+  const support=f?{x:f.x,z:f.z,y:f.y+Y.raised+.04,splitter:{...j.splitter,road:j.A}}:
+   {x:p[0]+nx*1.6,z:p[1]+nz*1.6,y:j.at.y+Y.raised+.04,corner:k};
+  directionSigns.push({...support,
    yaw:Math.atan2(-dir*j.at.tx,-dir*j.at.tz),approach:{o:j.B,d:j.at.d,dir},flag:true,roundabout,exitRoad:j.A.r.id,
    street:roundabout&&name?{en:name[1],zh:name[2]+'號路'}:null,rows:[{destination,turn}]});
  };
  const row=(o,dir,turn)=>({destination:roadDestination(o.r,dir),turn});
  const junctionGroups=[];
+ yield;
  for(const j of joins.filter(j=>!j.B.ring)){
   let group=junctionGroups.find(g=>g[0].B===j.B&&Math.abs(g[0].at.d-j.at.d)<5);
   if(!group){group=[];junctionGroups.push(group);}group.push(j);
  }
+ yield;
  for(const arms of junctionGroups){
   const {B,at}=arms[0];
   for(const dir of [1,-1]){
@@ -700,10 +786,13 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
    approachSign(j.A,d,dir,rows);
   }
  }
+ yield;
  for(const o of roads)for(const [tie,dir] of [[o.r.tie,-1],[o.r.endTie,1]])if(tie){
+  yield;
   const other=roads.find(p=>[p.r.tie,p.r.endTie].some(t=>t?.junction===tie.junction&&t.side===-tie.side));
   if(other)approachSign(o,dir>0?o.F.at(-1).d-22:22,dir,[row(other,other.r.tie?.junction===tie.junction?1:-1,'ahead')]);
  }
+ yield;
  g.userData.roundabouts=roads.filter(o=>o.ring).map(o=>{
   const {ox,oz,R}=o.ring,rad=R-o.P.carriageway/2,arms=joins.filter(j=>j.B===o).sort((a,b)=>a.at.d-b.at.d);
   const entries=arms.map((j,i)=>{
@@ -724,15 +813,21 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
   const gate=nearestOn(d5.F,D5_MOUTH.x,D5_MOUTH.z);
   for(const dir of [1,-1])approachSign(d5,gate.d-dir*26,dir,[row(d5,1,Math.sign(gate.lat)===dir?'left':'right')]);
  }
+ yield;
  for(const o of roads)if(o.r.turningRadius){
+  yield;
   approachSign(o,headProfile(o.r,o.P,o.F).start-3,-1,[row(o,-1,'ahead')]);
  }
+ yield;
  g.userData.directionSigns=directionSigns;
+ yield;
  g.userData.controls=controls;g.userData.planters=planters;
  // Crossings: dropped kerb and yellow blister tactile at each end. Signal crossings (crossroads) add the two stud rows and
  // the yellow stripes (RM1075 / RM1076, TPDM V3 Diag 5.7.3.1); roundabout approaches have directional warnings at their landings.
  const crossings=[];
+ yield;
  for(const {r,P,F} of roads)for(const d of r.crossings||[]){const h=P.carriageway/2,f=frameAt(F,d),signal=(r.signalCrossings||[]).includes(d);crossings.push({road:r.id,d,f,half:h,kind:signal?'signal':'cautionary'});
+  if(r.turningRadius&&!signal&&F.at(-1).d-d<r.turningRadius+18)continue;
   const pen=r.staggers.get(d);
   for(const side of [-1,1]){
    const landing=pen?.centre(side)??d;
@@ -781,6 +876,7 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
  const hidesMap=mapSightline(g.userData.roundabouts);
  const stops=planBusStops(edges,e=>presetOf(e.road).median>0,hidesMap);
  const zones=planKerbZones([...edges,...islandKerbs],stops,controls,hidesMap);
+ yield;
  for(const zone of zones)for(const [lo,hi,near,far] of kerbPaint(zone)){
   const n=Math.ceil(hi-lo),point=(p,o)=>[p.x-p.nx*o,p.base+.012+.025*o,p.z-p.nz*o];
   const paintPoint=zone.paintPoint||zone.edge.point;
@@ -791,11 +887,14 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
    a=b;
   }
  }
- g.userData.busStops=stops;g.userData.kerbZones=zones;
+ yield;
+ g.userData.busStops=stops.filter(s=>s.kind!=='taxi');g.userData.taxiStops=stops.filter(s=>s.kind==='taxi');g.userData.kerbZones=zones;
+ yield;
  g.userData.crossings=crossings;g.userData.refugeRails=refugeRails;g.userData.refugeBollards=refugeBollards;
  // Road-end roundabouts share their site footprint with the former turning heads.
  // Reserve the complete disc in networkMask as well, so scenery cannot grow through it.
  g.userData.turningIslands=[];
+ yield;
  for(const {r,P,F} of roads){if(!(r.turningRadius>0))continue;const f=F.at(-1),h=r.turningRadius,w=h+P.footpath,N=64;
   const {length,point,bend}=headProfile(r,P,F);
   if(r.standard==='sandbox'){addKerb(length,point);edges.push({road:r,kind:'corner',turningHead:true,length,point});}
@@ -840,7 +939,9 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
   }
   g.userData.turningIslands.push({road:r.id,x:f.x,z:f.z,y,radius,outerRadius:h,style,yaw:Math.atan2(-f.tx,-f.tz)});
  }
- for(const ar of network.areas||[]){if(ar.pts.length<3)continue;const grass=ar.finish==='grass',dy=grass?Y.grass:Y.area,mat=M[ar.finish]||M.buff;
+ const asphalt=M.road.clone();asphalt.color.multiplyScalar(.91);
+ yield;
+ for(const ar of network.areas||[]){if(ar.pts.length<3)continue;const grass=ar.finish==='grass',dy=grass?Y.grass:Y.area,mat=ar.finish==='asphalt'?asphalt:M[ar.finish]||M.buff;
   // The authored island polygon also reserves this land from development. Its terrain-draped
   // grass would poke through the level kerbed surface we have already built for this ring.
   if(grass&&g.userData.roundabouts.some(i=>pointInPolygon([i.x,i.z],ar.pts)&&ar.pts.every(([x,z])=>Math.hypot(x-i.x,z-i.z)<i.radius)))continue;
@@ -849,7 +950,13 @@ export function buildNetwork(network,{mats={},ground=()=>0,continuousKerbs=false
   if(!grass){const ring=ar.pts,cw=ring.reduce((s,a,i)=>{const b=ring[(i+1)%ring.length];return s+a[0]*b[1]-b[0]*a[1];},0)>0;// edge faces facing out
    for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4)),pos=[],ix=[];
     for(let k=0;k<=n;k++){const x=a[0]+(b[0]-a[0])*k/n,z=a[1]+(b[1]-a[1])*k/n,y=ground(x,z);pos.push(x,y-.3,z,x,y+dy,z);if(k){const m=k*2;ix.push(...(cw?[m-2,m-1,m,m-1,m+1,m]:[m-2,m,m-1,m-1,m,m+1]));}}out.raw(M.kerb,pos,ix);}}}
- for(const m of out.meshes('Drawn street network'))g.add(m);g.userData.edges=edges;activeSurface=surfaceSampler(g.children);g.userData.surfaceHeight=activeSurface;
+ yield;
+ for(const m of out.meshes('Drawn street network'))g.add(m);g.userData.edges=edges;
+ // Repeated tyre and body probes need only the nearby metre-long road
+ // triangles. Keep the coarser default for large survey and terrain meshes.
+ activeSurface=surfaceSampler(g.children,4);g.userData.surfaceHeight=activeSurface;
+ // The rounded splitter and sloping refuge have different crowns.
+ for(const b of refugeBollards)b.y=activeSurface(b.x,b.z)??b.y;
  // On a left-driving divided road the near lane approaches from a footpath reader's
  // right. Facing the same lane from the refuge reverses the instruction and the text.
  if(mats.lookRight&&mats.lookLeft)for(const j of joins){
@@ -874,11 +981,13 @@ export function networkMask(network,ground,roads){
   let byG=maskCache.get(network);if(!byG)maskCache.set(network,byG=new WeakMap());
   const hit=byG.get(gk);if(hit&&hit.sig===sig)return hit.res;
  }
- const g=ground||(()=>0),roadList=roads||(network?.roads||[]).map(r=>({r,P:presetOf(r),F:frames(r,g)}));
+ // Use the same trimmed frames and bay positions as the visible street.
+ const g=ground||(()=>0),roadList=roads||junctions(network,g).roads;
  const res=computeNetworkMask(network,g,roadList);
  if(useCache)maskCache.get(network).set(gk,{sig,res});
  return res;
 }
+export function buildNetwork(...options){const stages=networkStages(...options);let step;while(!(step=stages.next()).done);return step.value;}
 function computeNetworkMask(network,ground=()=>0,roads){const samples=[],B=8,map=new Map();
  for(const {r,P,F} of roads){
   for(let i=0;i<F.length;i++){
@@ -886,15 +995,19 @@ function computeNetworkMask(network,ground=()=>0,roads){const samples=[],B=8,map
    // Discs around the two ends cover each swept street segment, including between the metre-spaced frames.
    const halfStep=Math.max(Math.hypot(f.x-prev.x,f.z-prev.z),Math.hypot(f.x-next.x,f.z-next.z))/2;
    const h=P.carriageway/2,w=h+P.footpath;
-   const bay=r.busLayby,extra=bay?bayDepth(r,bay.side,f.d)/2:0,shift=(bay?.side||0)*extra;
-   samples.push({x:f.x+f.lx*shift,z:f.z+f.lz*shift,h:h+extra,w:w+extra,road:r.id,streetRadius:Math.hypot(w+extra,halfStep),roadRadius:Math.hypot(h+extra,halfStep)});
+   const left=bayDepth(r,-1,f.d),right=bayDepth(r,1,f.d),extra=(left+right)/2,shift=(right-left)/2;
+   samples.push({x:f.x+f.lx*shift,z:f.z+f.lz*shift,h:h+extra,w:w+extra,road:r.id,carriageway:h>0,streetRadius:Math.hypot(w+extra,halfStep),roadRadius:Math.hypot(h+extra,halfStep)});
   }
  }
  for(const s of samples){const k=Math.floor(s.x/B)*100003+Math.floor(s.z/B);if(!map.has(k))map.set(k,[]);map.get(k).push(s);}
  const heads=roads.filter(o=>o.r.turningRadius>0&&o.F.length).map(({r,P,F})=>({x:F.at(-1).x,z:F.at(-1).z,h:r.turningRadius,w:r.turningRadius+P.footpath,road:r.id,...turningIsland(r,P)}));
  // Include the asphalt and footway swept out beyond the ordinary road strips at a flared mouth.
- const returns=[];
+ const returns=[],splitters=[];
  if(network?.roads?.some(r=>r.loop))for(const j of junctions(network,ground).joins.filter(j=>j.B.ring)){
+  if(j.splitter){
+   const {outline}=j.splitter,xs=outline.map(p=>p[0]),zs=outline.map(p=>p[1]);
+   splitters.push({outline,x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)});
+  }
   for(const side of [-1,1]){
    const k=corner(j,side);if(!k)continue;
    const xs=k.road.map(p=>p[0]),zs=k.road.map(p=>p[1]);
@@ -939,12 +1052,36 @@ function computeNetworkMask(network,ground=()=>0,roads){const samples=[],B=8,map
   return false;
  };
  const maxRadius=samples.reduce((m,s)=>Math.max(m,s.streetRadius),0);
- const paved=(network?.areas||[]).filter(a=>a.finish!=='grass'&&a.pts.length>2).map(a=>({poly:a.pts,x0:Math.min(...a.pts.map(p=>p[0])),x1:Math.max(...a.pts.map(p=>p[0])),z0:Math.min(...a.pts.map(p=>p[1])),z1:Math.max(...a.pts.map(p=>p[1]))}));
- const areas=(network?.areas||[]).filter(a=>a.pts.length>2);
- const onPaving=(x,z,r=0)=>paved.some(a=>x>=a.x0-r&&x<=a.x1+r&&z>=a.z0-r&&z<=a.z1+r&&circleIntersects(x,z,r,a.poly));
- const onArea=(x,z,r=0)=>areas.some(a=>circleIntersects(x,z,r,a.pts));
- const clearIsland=(x,z,r)=>!solidIslands.some(s=>Math.hypot(x-s.x,z-s.z)<s.radius-r);
- return {overlapsStreet,onDriveSurface:(x,z)=>clearIsland(x,z,0)&&(near(x,z,-.25,'w')||onPaving(x,z)),onRoad:(x,z,r=0)=>near(x,z,r,'h')&&clearIsland(x,z,r),onStreet:(x,z,r=0)=>near(x,z,r,'w'),onPaving,blocked:(x,z,r=0)=>near(x,z,r,'w')||onPaving(x,z,r),buildingBlocked:(x,z,r=0)=>near(x,z,r,'w')||onArea(x,z,r)};}
+ function overlapsCarriageway(poly){
+  if(poly.length<3)return false;
+  const xs=poly.map(([x])=>x),zs=poly.map(([,z])=>z);
+  const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+  if(heads.some(h=>circleIntersects(h.x,h.z,h.h,poly)))return true;
+  for(const k of returns){
+   if(x1<k.x0||x0>k.x1||z1<k.z0||z0>k.z1)continue;
+   if(k.polygon.some(p=>pointInPolygon(p,poly))||poly.some(p=>pointInPolygon(p,k.polygon)))return true;
+  }
+  for(let i=Math.floor((x0-maxRadius)/B);i<=Math.floor((x1+maxRadius)/B);i++)
+   for(let j=Math.floor((z0-maxRadius)/B);j<=Math.floor((z1+maxRadius)/B);j++)
+    for(const s of map.get(i*100003+j)??[]){
+     const r=s.roadRadius;
+     if(s.carriageway&&s.x+r>x0&&s.x-r<x1&&s.z+r>z0&&s.z-r<z1&&circleIntersects(s.x,s.z,r,poly))return true;
+    }
+  return false;
+ }
+ const areas=(network?.areas||[]).filter(a=>a.pts.length>2).map(({finish,pts})=>{
+  const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
+  return {finish,pts,x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
+ });
+ const paved=areas.filter(a=>a.finish!=='grass');
+ const hitsArea=(areas,x,z,r,pad=r)=>areas.some(a=>x>=a.x0-pad&&x<=a.x1+pad&&z>=a.z0-pad&&z<=a.z1+pad&&circleIntersects(x,z,r,a.pts));
+ const onPaving=(x,z,r=0)=>hitsArea(paved,x,z,r);
+ const onArea=(x,z,r=0)=>hitsArea(areas,x,z,r,Math.max(0,r)+1e-7);
+ const clearIsland=(x,z,r)=>!solidIslands.some(s=>Math.hypot(x-s.x,z-s.z)<s.radius-r)&&
+  !splitters.some(s=>x>=s.x0&&x<=s.x1&&z>=s.z0&&z<=s.z1&&pointInPolygon([x,z],s.outline));
+ // A building outline that reaches a carriageway or comes within `gap` of a footway has to go.
+ const reachesStreet=(poly,gap=1)=>overlapsCarriageway(poly)||poly.some(([x,z],i)=>{const [X,Z]=poly[(i+1)%poly.length],n=Math.max(1,Math.ceil(Math.hypot(X-x,Z-z)/4));for(let k=0;k<n;k++)if(near(x+(X-x)*k/n,z+(Z-z)*k/n,gap,'w'))return true;return false;});
+ return {overlapsStreet,overlapsCarriageway,reachesStreet,onDriveSurface:(x,z)=>clearIsland(x,z,0)&&(near(x,z,-.25,'w')||onPaving(x,z)),onRoad:(x,z,r=0)=>near(x,z,r,'h')&&clearIsland(x,z,r),onStreet:(x,z,r=0)=>near(x,z,r,'w'),onPaving,blocked:(x,z,r=0)=>near(x,z,r,'w')||onPaving(x,z,r),buildingBlocked:(x,z,r=0)=>near(x,z,r,'w')||onArea(x,z,r)};}
 
 // SGMTS corridor first: does a road (with its footpaths) or an area outline touch the corridor reserve? Returns the first clash point or null.
 let discs=null;

@@ -96,14 +96,28 @@ export const busStop=kind=>once('bus-stop-'+kind,()=>{
  }
  return g;
 });
+export const taxiStand=()=>once('hsk-taxi-stand',()=>{
+ const group=new T.Group(),steel=mat('#7b898b',{metalness:.55}),red=mat('#a73833');
+ for(const x of [-2.5,2.5])box(group,steel,x,0,1.67,.085,2.46,.085);
+ box(group,steel,0,2.46,.99,5.55,.085,1.65);
+ box(group,red,0,2.29,.18,5.55,.17,.08);
+ box(group,steel,0,.48,1.28,2.65,.09,.36);
+ for(const x of [-1.04,1.04])box(group,steel,x,0,1.28,.10,.48,.10);
+ const sign=plate('hsk-taxi-stand-sign',1.55,.42,(c,w,h)=>{
+  c.fillStyle='#a73833';c.fillRect(0,0,w,h);
+  text(c,'的士站  TAXI',w/2,h/2,h*.59,'#fff6e8');
+ });
+ roadsidePanel(group,sign,0,2.28,.10,1.55,.42);
+ return group;
+});
 // The franchised bus stop marking (RM1047/1048) in the same kerb frame, flat at y = 0: the caller drapes every vertex onto the road
 // surface (the road climbs and crowns under a 13 m box). White broken box 3 m out, open to the kerb; 站 / 巴士 / STOP / BUS along travel.
-export function busStopMarks(travel,kind){const g=new T.Group(),white=mat('#ecebe4',{roughness:.8,emissive:'#ecebe4',emissiveIntensity:.18}),Lm=kind==='layby'?20:13,Wm=3,flat=(m,x,z,w,d)=>{const q=new T.Mesh(new T.PlaneGeometry(w,d).rotateX(-Math.PI/2),m);q.position.set(x,0,z);g.add(q);return q;},dash=(x,z,w,d)=>flat(white,x,z,w,d);
+export function busStopMarks(travel,kind){const g=new T.Group(),white=mat('#ecebe4',{roughness:.8,emissive:'#ecebe4',emissiveIntensity:.18}),Lm=kind==='kerbside'?13:20,Wm=3,flat=(m,x,z,w,d)=>{const q=new T.Mesh(new T.PlaneGeometry(w,d).rotateX(-Math.PI/2),m);q.position.set(x,0,z);g.add(q);return q;},dash=(x,z,w,d)=>flat(white,x,z,w,d);
  const count=Math.round((Lm+1)/2);
  for(let i=0;i<count;i++)dash(-Lm/2+.5+i*(Lm-1)/(count-1),-Wm+.05,1,.1);
  for(const e of [-1,1])for(const z0 of [-Wm,-1])dash(e*(Lm/2-.05),z0+.5,.1,1);
  // Yellow boarding queue corners on the paving beside the route flag.
- const queueX=kind==='layby'?-7.6:-3.0,queuePaint=mat('#dcb548',{roughness:.9});
+ const queueX=kind==='kerbside'?-3.0:-7.6,queuePaint=mat('#dcb548',{roughness:.9});
  for(const sign of [-1,1]){
   flat(queuePaint,queueX+sign*.55,.88,.05,.96);
   flat(queuePaint,queueX+sign*.42,.42,.26,.05);

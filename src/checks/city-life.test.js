@@ -1,5 +1,5 @@
 // City rebuild 2 (14 Nov 2026): live traffic on the city lane graph (src/city/life.js). The graph covers every street both
-// ways with a movement for every turn; cars driven on it for five simulated minutes never touch, never run a red light at a
+// ways with a movement for every turn; cars driven on it for fifteen simulated minutes never touch, never run a red light at a
 // corridor crossing, never get stuck, and the ART corridor itself carries no city lane.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,6 +28,9 @@ for(const node of g.nodes.filter(n=>n.kind==='ring')){
  const entries=node.turns.filter(t=>t.rule==='minor');
  const through=k=>node.turns.find(t=>t.from.road.r.loop&&t.from.k===k&&t.next[0].road.r.loop);
  const [inner,outer]=[0,1].map(k=>entries.find(t=>t.from.k===k));
+ if(!outer||through(1)?.from.len<50||through(0)?.from.len<50)continue; // short ring segments cannot hold the test cars
+ if(!node.turns.some(t=>t.rule==='major'&&t.from.k===1&&!t.next[0].road.r.loop))continue;
+ // The two local arms at D6 have one entry lane each.
  function place(car,piece,s,next,v=0){
   const b=piece.pts.find(pt=>pt.s>s)||piece.pts.at(-1),a=piece.pts[piece.pts.indexOf(b)-1];
   const length=b.s-a.s,u=(s-a.s)/length,tx=(b.x-a.x)/length,tz=(b.z-a.z)/length;
@@ -86,15 +89,15 @@ assert.ok(g.sources.length>=6,'traffic enters at the map edges');
 // (cars keep their lane, so the kerb lanes of the dual roads are fed from the map-edge entries)
 const reach=new Set([lanes[0],...g.sources]),queue=[...reach];while(queue.length)for(const q of queue.pop().next)if(!reach.has(q)){reach.add(q);queue.push(q);}
 const lost=lanes.filter(p=>!reach.has(p));assert.equal(lost.length,0,`unreachable lanes: ${lost.slice(0,5).map(p=>p.road.r.id+(p.dir>0?'+':'−')).join(' ')}`);
-assert.equal(g.nodes.filter(n=>n.kind==='crossing').length,6,'six corridor crossings');assert.equal(g.nodes.filter(n=>n.kind==='signal'&&n.arms===2).length,3,'three signal crossroads');assert.ok(g.nodes.filter(n=>n.kind==='signal'&&n.arms===1).length>=6,'signalised major T-junctions');assert.equal(g.nodes.filter(n=>n.kind==='ring').length,4,'four roundabout entries');
+assert.equal(g.nodes.filter(n=>n.kind==='crossing').length,JSON.parse(fs.readFileSync(new URL('../../public/street/furniture.json',import.meta.url))).network.roads.filter(r=>r.tie&&r.tie.side===1).length+1,'every corridor crossing carries traffic');assert.equal(g.nodes.filter(n=>n.kind==='signal'&&n.arms===2).length,2,'the two crossroads on Road D8');assert.ok(g.nodes.filter(n=>n.kind==='signal'&&n.arms===1).length>=3,'signalised major T-junctions');assert.ok(g.nodes.filter(n=>n.kind==='ring').length>=15,'every roundabout arm is a node');
 // Lanes never lie on the ART carriageway: the only pieces over it are the six crossings (the two only meet at shared junctions).
 for(const p of g.pieces)if(p.kind!=='cross')for(const q of p.pts){const s=project(q.x,q.z),c=sample(s);if(Math.abs(q.y-c.y)<3)assert.ok(Math.hypot(q.x-c.x,q.z-c.z)>roadSection(s).right+1,`${p.kind} on ${p.road?.r.id||p.node?.kind} runs on the corridor at ${q.x.toFixed(0)},${q.z.toFixed(0)}`);}
 // Turns slow down, straight-ahead movements keep the street's speed, and lane geometry is finite.
 for(const p of g.pieces){assert.ok(p.pts.every(q=>[q.x,q.y,q.z,q.s].every(Number.isFinite)),`piece ${p.id} geometry`);if(p.kind==='turn'&&p.dir!=='straight')assert.ok(p.vmax<=6);}
 
-// Simulation: 50 cars, 5 minutes, signals at the corridor crossings on a 30 s green / 30 s red cycle.
+// Simulation: 50 cars, 15 minutes, signals at the corridor crossings on a 30 s green / 30 s red cycle.
 for(const seed of [7,21]){let green=true;const T=createTraffic(g,{count:50,seed,signal:()=>green}),moved=new Set();let closest=1e9;
- for(let i=0;i<6000;i++){green=(i*.05)%60<30;T.step(.05,{});
+ for(let i=0;i<18000;i++){green=(i*.05)%60<30;T.step(.05,{});
   if(i%4===0)for(const a of T.cars){if(a.v>2)moved.add(a.id);for(const b of T.cars)if(a.id<b.id&&a.piece&&b.piece)closest=Math.min(closest,Math.hypot(a.x-b.x,a.z-b.z));}}
  assert.ok(closest>=1.9,`seed ${seed}: two cars came within ${closest.toFixed(2)} m`);assert.equal(T.stats.redRuns,0,`seed ${seed}: red-light runs`);
  assert.equal(T.stats.respawns,0,`seed ${seed}: stuck cars ${(T.stats.stuck||[]).join('; ')}`);assert.equal(moved.size,50,`seed ${seed}: every car drove`);assert.ok(T.stats.exits>20,'cars leave at the map edge and are recycled');}
@@ -115,4 +118,4 @@ for(const seed of [7,21]){let green=true;const T=createTraffic(g,{count:50,seed,
 // Crossroads stages (the signal heads show these): major → all-red → arm0 → all-red → arm1 → all-red, 63 s, next stage named.
 {const seq=[];for(let t=0;t<63;t+=.5){const s=stageAt({id:0},t),k=s.stage??'red>'+s.next;if(seq.at(-1)!==k)seq.push(k);assert.ok(s.left>0&&s.left<=26);}
  assert.deepEqual(seq,['major','red>arm0','arm0','red>arm1','arm1','red>major']);}
-console.log(`city-life checks passed: ${lanes.length} lanes (${(lanes.reduce((s,p)=>s+p.len,0)/1000).toFixed(1)} km), ${g.pieces.filter(p=>p.kind==='turn').length} junction movements, 2 × 5 min of traffic clean`);
+console.log(`city-life checks passed: ${lanes.length} lanes (${(lanes.reduce((s,p)=>s+p.len,0)/1000).toFixed(1)} km), ${g.pieces.filter(p=>p.kind==='turn').length} junction movements, 2 × 15 min of traffic clean`);

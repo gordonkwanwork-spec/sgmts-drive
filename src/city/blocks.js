@@ -28,7 +28,7 @@ const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCod
 const COURT=16,SIDE=3;
 
 // Separating-axis test for two oriented rectangles {c:[x,z],u:[x,z],hw,hd} grown by pad.
-function overlap(a,b,pad){const d=[b.c[0]-a.c[0],b.c[1]-a.c[1]],va=[-a.u[1],a.u[0]],vb=[-b.u[1],b.u[0]];
+export function overlap(a,b,pad){const d=[b.c[0]-a.c[0],b.c[1]-a.c[1]],va=[-a.u[1],a.u[0]],vb=[-b.u[1],b.u[0]];
  for(const ax of [a.u,va,b.u,vb]){const ra=(a.hw+pad)*Math.abs(ax[0]*a.u[0]+ax[1]*a.u[1])+(a.hd+pad)*Math.abs(ax[0]*va[0]+ax[1]*va[1]),rb=b.hw*Math.abs(ax[0]*b.u[0]+ax[1]*b.u[1])+b.hd*Math.abs(ax[0]*vb[0]+ax[1]*vb[1]);
   if(Math.abs(d[0]*ax[0]+d[1]*ax[1])>ra+rb)return false;}return true;}
 
@@ -53,10 +53,10 @@ function forecourtEdge(o,side,c,u,v,w,d,g,along){
 // depot, railway, junction boxes). onStreet(x,z,r): any street surface within r. kept: polygons no plot may touch.
 // Returns plots [{id,type,group,zone,lot,row,road,side,c:[x,z],u:[x,z] (along the street),v:[x,z] (away from it),w,d,y (plinth
 // level),yaw,poly,pave:{…}}], local streets first so buildings face the quieter street where two compete.
-export function frontagePlots(roads,lots,{clear=()=>true,onStreet=()=>false,overlapsStreet=()=>false,kept=[],reach=()=>true}={}){
+export function frontagePlots(roads,lots,{clear=()=>true,onStreet=()=>false,overlapsStreet=()=>false,kept=[],reach=()=>true,ruleFor=l=>zoneRule(l?.zone)}={}){
  const boxes=lots.map(l=>({l,x0:Math.min(...l.poly.map(p=>p[0])),x1:Math.max(...l.poly.map(p=>p[0])),z0:Math.min(...l.poly.map(p=>p[1])),z1:Math.max(...l.poly.map(p=>p[1]))}));
  const lotAt=(x,z)=>boxes.find(b=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1&&pointInPolygon([x,z],b.l.poly))?.l??null;
- const keptBoxes=kept.map(poly=>({poly,x0:Math.min(...poly.map(p=>p[0])),x1:Math.max(...poly.map(p=>p[0])),z0:Math.min(...poly.map(p=>p[1])),z1:Math.max(...poly.map(p=>p[1]))}));
+ const keptBoxes=[...kept,...lots.filter(l=>l.model?.type==='massing'&&l.model.blocks).map(l=>l.poly)].map(poly=>({poly,x0:Math.min(...poly.map(p=>p[0])),x1:Math.max(...poly.map(p=>p[0])),z0:Math.min(...poly.map(p=>p[1])),z1:Math.max(...poly.map(p=>p[1]))}));
  const inKept=(x,z)=>keptBoxes.some(b=>x>=b.x0-3&&x<=b.x1+3&&z>=b.z0-3&&z<=b.z1+3&&(pointInPolygon([x,z],b.poly)||b.poly.some(p=>Math.hypot(p[0]-x,p[1]-z)<3)));
  const plots=[],cells=new Map(),B=64,key=(x,z)=>Math.floor(x/B)+','+Math.floor(z/B);
  const near=c=>{const out=new Set();for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(const p of cells.get(key(c[0]+i*B,c[1]+j*B))||[])out.add(p);return out;};
@@ -71,27 +71,28 @@ export function frontagePlots(roads,lots,{clear=()=>true,onStreet=()=>false,over
   plots.push(p);(cells.get(key(...c))||cells.set(key(...c),[]).get(key(...c))).push(p);return p;};
  const order=[...roads].filter(o=>!o.r.loop).sort((a,b)=>a.P.carriageway-b.P.carriageway||a.r.id.localeCompare(b.r.id));
  for(const o of order){const {r,P,F}=o,L=F.at(-1).d,h=P.carriageway/2+P.footpath;
-  for(const side of [1,-1]){let d=4,k=0;
-   while(d<L-10){const probe=frameAt(F,d+12),lot=lotAt(probe.x+probe.lx*side*(h+16),probe.z+probe.lz*side*(h+16)),rule=zoneRule(lot?.zone);
+  for(const side of r.sides||[1,-1]){let d=4,k=0;
+   while(d<L-10){const probe=frameAt(F,d+12),lot=(r.probes||[16]).reduce((l,q)=>l??lotAt(probe.x+probe.lx*side*(h+q),probe.z+probe.lz*side*(h+q)),null),rule=ruleFor(lot,probe.x+probe.lx*side*(h+16),probe.z+probe.lz*side*(h+16));
     // Unzoned land inside the plan (road and highway reserves between lots) stays verge; village houses only line streets
     // that have left the plan altogether (no OZP lot within 90 m).
-    if(!rule||!lot&&[45,90].some(q=>[0,1,2,3,4,5,6,7].some(a=>lotAt(probe.x+probe.lx*side*(h+16)+Math.cos(a*Math.PI/4)*q,probe.z+probe.lz*side*(h+16)+Math.sin(a*Math.PI/4)*q)))){d+=10;continue;}
-    const [,group,types,gap,setback]=rule,n=types.length,k0=hash(r.id+side+':'+k++);let placed=null;
-    for(let t=0;t<n&&!placed;t++){const type=types[(k0+t)%n],[w,dp]=TYPES[type].span;if(d+w>L-4)continue;
-     const f=frameAt(F,d+w/2),u=[f.tx,f.tz],v=[f.lx*side,f.lz*side],c=[f.x+v[0]*(h+setback+dp/2),f.z+v[1]*(h+setback+dp/2)];
+    if(!rule||lot?.model?.type==='massing'&&lot.model.blocks||!r.sides&&!lot&&[45,90].some(q=>[0,1,2,3,4,5,6,7].some(a=>lotAt(probe.x+probe.lx*side*(h+16)+Math.cos(a*Math.PI/4)*q,probe.z+probe.lz*side*(h+16)+Math.sin(a*Math.PI/4)*q)))){d+=10;continue;}
+    const [,group,types,gap,front]=rule,n=types.length,k0=hash(r.id+side+':'+k++);let placed=null;
+    // Beside the tram the road reserve can lie in front of the lot: step back until the whole plot is on its own zone.
+    for(const back of r.sides?[0,8,16,24,32,40,48]:[0]){if(placed)break;for(let t=0;t<n&&!placed;t++){const type=types[(k0+t)%n],[w,dp]=TYPES[type].span;if(d+w>L-4)continue;
+     const f=frameAt(F,d+w/2),u=[f.tx,f.tz],v=[f.lx*side,f.lz*side],setback=front+back,c=[f.x+v[0]*(h+setback+dp/2),f.z+v[1]*(h+setback+dp/2)];
      // On a bend a straight front comes closer to the street at its corners (inside of the bend) or its middle (outside):
      // push the plot out until the nearest point of its front is exactly `setback` behind the footway.
      let near=Infinity;for(const a of [-.5,-.25,0,.25,.5]){const x=c[0]+u[0]*a*w-v[0]*dp/2,z=c[1]+u[1]*a*w-v[1]*dp/2;near=Math.min(near,nearestOn(F,x,z).dist);}
      const push=Math.max(0,h+setback-near);c[0]+=v[0]*push;c[1]+=v[1]*push;
      // same zone group across the whole plot (a plot never spills into a park, a kept lot or another use; unzoned road reserve is fine)
      const plinth=pavingRect(c,u,v,(w+gap)/2,-dp/2,dp/2+(gap?SIDE:0));
-     if(overlapsStreet(plinth)||!fits({c,u,hw:w/2,hd:dp/2},gap,l=>!l||zoneRule(l.zone)?.[1]===group))continue;
+     if(overlapsStreet(plinth)||!fits({c,u,hw:w/2,hd:dp/2},gap,l=>!l?!r.sides:ruleFor(l)?.[1]===group))continue;
      const edge=forecourtEdge(o,side,c,u,v,w,dp,gap/2,[d-gap/2,d+w+gap/2]);
      if(overlapsStreet(pavingRect(c,u,v,(w+gap)/2,Math.min(...edge.map(q=>q.b)),-dp/2),r.id))continue;
-     placed=place(o,side,1,type,rule,c,u,v,f.y+streetLevel(r,d+w/2,side*h),null);}
+     placed=place(o,side,1,type,rule,c,u,v,f.y+streetLevel(r,d+w/2,side*h),null);if(back)placed.back=back;}}
     if(placed){placed.along=[d-gap/2,d+placed.w+gap/2];d+=placed.w+gap;}else d+=.5;}}}// close up: a street wall, not gaps
  // Second row: behind a frontage plot, inside the same OZP lot, across a paved court.
- for(const p of [...plots]){const rule=zoneRule(p.zone);if(!rule?.[5]||!p.lot)continue;const types=rule[2],k0=hash(p.id+':2');
+ for(const p of [...plots]){const rule=ruleFor(p.zone==null?null:{zone:p.zone});if(!rule?.[5]||!p.lot)continue;const types=rule[2],k0=hash(p.id+':2');
   for(let t=0;t<types.length;t++){const type=types[(k0+t)%types.length],[w,dp]=TYPES[type].span,off=p.d/2+COURT+dp/2,c=[p.c[0]+p.v[0]*off,p.c[1]+p.v[1]*off];
    // its court (paved, as wide as the frontage plot) must not touch any other plot either
    const court={c:[p.c[0]+p.v[0]*(p.d/2+COURT/2),p.c[1]+p.v[1]*(p.d/2+COURT/2)],u:p.u,hw:Math.min(w,p.w)/2,hd:COURT/2};
@@ -118,7 +119,8 @@ export function plotPaving(plots,roads){const pos=[],idx=[],byRoad=new Map(roads
   if(f){const fr=plots.find(q=>q.id===p.front),hw=Math.min(w,fr?.w??w)/2,back=fr?Math.max(0,(p.c[0]-fr.c[0])*v[0]+(p.c[1]-fr.c[1])*v[1]-d/2-fr.d/2-(fr.gap?SIDE:0)):f;
    if(back>.05)quad(P(-hw,z0-back),P(-hw,z0),P(hw,z0),P(hw,z0-back));}
   quad(P(x0,z1),P(x0,z1,-2),P(x1,z1,-2),P(x1,z1));quad(P(x0,z0),P(x0,z0,-2),P(x0,z1,-2),P(x0,z1));quad(P(x1,z1),P(x1,z1,-2),P(x1,z0,-2),P(x1,z0));
-  if(p.row!==1)continue;let prev=null;
+  if(p.back)quad(P(x0,z0-4),P(x0,z0),P(x1,z0),P(x1,z0-4));// own apron: the planted reserve lies between it and the street
+  if(p.row!==1||p.back)continue;let prev=null;
   for(const e of forecourtEdge(byRoad.get(p.road),p.side,c,u,v,w,d,g,p.along)){
    const f0=P(e.t,e.b),cur=[[f0[0],e.y,f0[2]],P(e.t,z0)];
    if(prev)p.side*(u[0]*v[1]-u[1]*v[0])>0?quad(prev[0],prev[1],cur[1],cur[0]):quad(prev[0],cur[0],cur[1],prev[1]);prev=cur;}}

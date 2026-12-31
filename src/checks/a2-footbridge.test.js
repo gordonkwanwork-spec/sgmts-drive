@@ -4,9 +4,18 @@ import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {acceleratedRaycast,computeBoundsTree} from 'three-mesh-bvh';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {buildIconicBridge,bridgeLevel,stairEave,eastEnd,lifts,southEdge,stairs,westEnd} from '../a2-footbridge.js';
+import {shelterBridgeRain,buildIconicBridge,bridgeLevel,bridgeCenterZ,stairEave,eastEnd,lifts,southEdge,stairs,westEnd,pierStations} from '../a2-footbridge.js';
 import {datum,siteCoordinates,galleryY,frontage,pavingY} from '../a2-site.js';
 import {STOPS,sample} from '../alignment.js';
+
+// Roof masks span fractional metres. The GLSL compiler rejects a second decimal point.
+const rainMaterial=new T.LineBasicMaterial();
+shelterBridgeRain(rainMaterial);
+const shader={uniforms:{},...T.ShaderLib.basic};
+shader.uniforms={};
+rainMaterial.onBeforeCompile(shader);
+assert.match(shader.fragmentShader,/a2Shelter/);
+assert.doesNotMatch(shader.fragmentShader,/\d+\.\d+\./);
 
 globalThis.self??=globalThis;
 globalThis.createImageBitmap??=async()=>({width:1,height:1,close(){}});
@@ -93,15 +102,15 @@ for(const l of lifts){
 }
 // Measure the six main shaft centrelines at their stems. Their foundations have
 // to fit on the gallery forecourt or the plaza side of the segregated cycleway.
-for(const x of [-111.8,-103.2,-72,-53,-37,-22]){
+for(const x of pierStations){
  // Find both structural bearings from above at the same cross-section, then the column between them.
  const leftRight=[];
- for(let z=-107;z<=-43;z+=.1){
+ for(let z=bridgeCenterZ(x)-7;z<=bridgeCenterZ(x)+7;z+=.1){
   ray.set(new T.Vector3(x,22,z),new T.Vector3(0,-1,0));
   if(ray.intersectObject(structure,true).length)leftRight.push(z);
  }
  assert(leftRight.length>15,'Continuous pier cap at '+x);
- const mid=(leftRight[0]+leftRight.at(-1))/2;
+ const mid=bridgeCenterZ(x);
  const y=(galleryY(x,mid)??pavingY(x,mid))-datum+1.25;
  ray.set(new T.Vector3(x-1.75,y,mid),new T.Vector3(1,0,0));
  const stem=ray.intersectObject(structure,true)[0];assert(stem&&stem.distance<1.5,'Grounded column stem at '+x);

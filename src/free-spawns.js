@@ -1,7 +1,8 @@
 import {lifts} from './a2-footbridge.js';
 import {worldCoordinates,rail,datum} from './a2-site.js';
-import {STOPS,DEPOT,LENGTH,sample,project} from './alignment.js';
+import {STOPS,DEPOT,LENGTH,fromHK,sample,project} from './alignment.js';
 
+const lauFauShan=fromHK(816230,835940);
 const overlook=worldCoordinates(-65,114);
 const plazaLift=lifts.find(l=>l.name==='HSWRL plaza');
 export const FREE_SPAWNS=[
@@ -15,6 +16,7 @@ export const FREE_SPAWNS=[
  {id:'city-drive-d7',name:'City drive · Road D7',zh:'市區駕駛 · D7號路',s:project(-300,-733),position:[-300,2,-733],heading:-1.37,pitch:0,walk:true,car:true},
  {id:'city-drive-station',name:'City drive · Station street',zh:'市區駕駛 · 車站街',s:project(300,-715),position:[300,2,-715],heading:1.1,pitch:0,walk:true,car:true},
  {id:'city-drive-roundabout',name:'City drive · D3/D5 roundabout',zh:'市區駕駛 · D3/D5 迴旋處',s:project(-60,-2456),position:[-60,2,-2456],heading:1.2,pitch:0,walk:true,car:true},
+ {id:'lau-fau-shan',name:'Lau Fau Shan overview',zh:'流浮山鳥瞰',s:project(lauFauShan.x,lauFauShan.z),position:[lauFauShan.x,310,lauFauShan.z],heading:-.45,pitch:-.64},
  {id:'hsk-streets',name:'HSK streets overview',zh:'洪水橋街道鳥瞰',s:project(-126,-103),position:[-126,480,-103],heading:.28,pitch:-.73},
  {id:'depot',name:'Depot entrance',zh:'車廠入口',s:DEPOT.gate,lat:30},
  {id:'start',name:'Nai Wai corridor end',zh:'泥圍走廊盡頭',s:0,lat:10},

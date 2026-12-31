@@ -5,6 +5,7 @@
 // (PWSC(2025-26)4) and EIA AEIAR-240/2022 Figures 2.1 & 9.9 / Table 9.9, in the game's HK1980-derived metre frame.
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {fromHK,DATUM} from './alignment.js';
 import {pointInPolygon} from './lots/wand.js';
 import {canopyTreeAssets,pickCanopySpecies,treeHash} from './street/canopy-trees.js';
 
@@ -339,7 +340,7 @@ function signMesh(title,subtitle,showEmblem,pos,yaw,width,height){
  return m;
 }
 
-export function buildSewagePlants(scene,{ground,mats,nightMaterials=[],net=null}={}){
+export function buildSewagePlants(scene,{ground,mats,nightMaterials=[],net=null,sanWai=null,buildingAllowed=()=>true}={}){
  const group=new T.Group();group.name='Sewage treatment complex';scene.add(group);
  const M=makeMaterials(nightMaterials);
  const buckets={
@@ -355,7 +356,9 @@ export function buildSewagePlants(scene,{ground,mats,nightMaterials=[],net=null}
  }
 
  // 2. Enclosed treatment & operational buildings (San Wai STW Phase 1 + HSKEPP West & East).
- for(const b of STW_BUILDINGS){
+ const buildings=STW_BUILDINGS.filter(b=>(!sanWai||b.site!=='41A-north')&&buildingAllowed(b.poly));
+ group.userData.buildingFootprints=buildings.map(({name,poly})=>({name,poly}));
+ for(const b of buildings){
   const ys=b.poly.map(([x,z])=>ground(x,z)),baseY=Math.max(...ys),minY=Math.min(...ys);
   const skirtBottom=minY-3.5,skirtTop=baseY+.35,skirtH=skirtTop-skirtBottom;
   buckets.plinths.push(boxGeo(b.w+.5,skirtH,b.d+.5,b.cx,skirtBottom+skirtH/2,b.cz,b.deg,[8,4]));
@@ -500,9 +503,11 @@ export function buildSewagePlants(scene,{ground,mats,nightMaterials=[],net=null}
  emitMerged(group,'STW security fences',buckets.wire,M.wireMat,{castShadow:false});
 
  // 6. Architectural signage boards facing Road D5 & SGMTS Depot (east walls of HSK Sludge Main & San Wai Admin).
- {const b=STW_BUILDINGS.find(q=>q.id==='hsk-sludge-main'),a=b.deg*Math.PI/180,ux=Math.cos(a),uz=Math.sin(a),by=Math.max(...b.poly.map(p=>ground(...p)));
+ const sludge=buildings.find(q=>q.id==='hsk-sludge-main');
+ if(sludge){const b=sludge,a=b.deg*Math.PI/180,ux=Math.cos(a),uz=Math.sin(a),by=Math.max(...b.poly.map(p=>ground(...p)));
   group.add(signMesh('洪水橋淨水設施','HUNG SHUI KIU EFFLUENT POLISHING PLANT',true,new T.Vector3(b.cx+ux*(b.w/2+.4),by+23.5,b.cz+uz*(b.w/2+.4)),Math.atan2(ux,uz),28,5.6));}
- {const b=STW_BUILDINGS.find(q=>q.id==='sw-admin'),a=b.deg*Math.PI/180,ux=Math.cos(a),uz=Math.sin(a),by=Math.max(...b.poly.map(p=>ground(...p)));
+ const admin=buildings.find(q=>q.id==='sw-admin');
+ if(admin){const b=admin,a=b.deg*Math.PI/180,ux=Math.cos(a),uz=Math.sin(a),by=Math.max(...b.poly.map(p=>ground(...p)));
   group.add(signMesh('新圍污水處理廠','SAN WAI SEWAGE TREATMENT WORKS',false,new T.Vector3(b.cx+ux*(b.w/2+.4),by+9.5,b.cz+uz*(b.w/2+.4)),Math.atan2(ux,uz),22,4.2));}
 
  // 7. Perimeter buffer planting trees inside the yards (well clear of buildings, tanks and roads; 3 InstancedMeshes total).
@@ -535,7 +540,22 @@ export function buildSewagePlants(scene,{ground,mats,nightMaterials=[],net=null}
   }
  }
 
+ if(sanWai){
+  const [east,datum,north]=sanWai.userData.origin;
+  const {x,z}=fromHK(east,north);
+  sanWai.position.set(x,datum-DATUM,z);
+  sanWai.name='San Wai · LandsD buildings';
+  group.add(sanWai);sanWai.updateWorldMatrix(true,true);
+  for(const mesh of sanWai.children){
+   const {min,max}=new T.Box3().setFromObject(mesh);
+   // Set the surveyed footprint on the existing game yard without changing its roads or terrain.
+   const base=Math.min(ground(min.x,min.z),ground(min.x,max.z),ground(max.x,min.z),ground(max.x,max.z),
+    ground((min.x+max.x)/2,(min.z+max.z)/2));
+   mesh.position.y+=base-min.y;
+   mesh.castShadow=mesh.receiveShadow=true;
+  }
+ }
  group.updateMatrixWorld(true);
  group.matrixAutoUpdate=false;
- return {group,yardMeshes,buildings:STW_BUILDINGS,tanks:STW_TANKS,bridgeDeckY};
+ return {group,yardMeshes,buildings,tanks:STW_TANKS,bridgeDeckY};
 }

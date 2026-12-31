@@ -27,6 +27,7 @@ export function applyTramAdvert(tram,campaign){
     const role=['section_front','section_mid','section_rear'][index],windowRange=tramWindowRange(role);
     section.updateWorldMatrix(true,true);
     const inverse=section.matrixWorld.clone().invert();
+    const films=[];
     section.traverse(mesh=>{
       // Exterior panels and selected passenger windows only; cabins, lamps and wheels retain their materials.
       if(!mesh.isMesh||!(mesh.parent===section||/_door_(left|right)_[01](_leaf_[ab])?$|_closed_doors$/.test(mesh.parent.name)))return;
@@ -35,7 +36,7 @@ export function applyTramAdvert(tram,campaign){
       const glass=mesh.material.name==='glass';
       const material=mesh.material.clone(),transform=inverse.clone().multiply(mesh.matrixWorld);
       mesh.material=material;mesh.userData.tramAdvert=campaign.id;
-      material.onBeforeCompile=shader=>{
+      const compile=film=>shader=>{
         shader.uniforms.tramPrint={value:campaign.map};
         shader.uniforms.tramColor={value:new T.Color(campaign.color)};
         shader.uniforms.tramWindowRange={value:new T.Vector2(...windowRange)};
@@ -54,23 +55,38 @@ export function applyTramAdvert(tram,campaign){
           bool windowFilm=side && vTramPosition.y>=1.02 && vTramPosition.y<=2.70 && vTramPosition.z>=tramWindowRange.x && vTramPosition.z<=tramWindowRange.y;
           bool tramBody=vTramPosition.y>=0.16 && (side ? vTramPosition.y<=3.13 : vTramPosition.y<=1.15 && abs(vTramPosition.z)>4.85);
           bool tramRoof=vTramPosition.y>=3.13 && vTramPosition.y<=3.51;
+          // Draw the print in the opaque pass so it occludes the saloon and far-side windows.
+          if(FILM && (!windowFilm || tramInside>.5))discard;
+          if(GLASS && !FILM && windowFilm && tramInside<.5)discard;
           bool wrap=GLASS ? windowFilm : tramBody || tramRoof;
           if(wrap){
             vec3 ink=tramColor;
             vec2 printUV=vec2(-sign(vTramPosition.x)*vTramPosition.z/8.9+.5,(vTramPosition.y-.16)/2.97);
             if(tramHero>.5 && side && printUV.x>=0.0 && printUV.x<=1.0 && printUV.y>=0.0 && printUV.y<=1.0)ink=texture2D(tramPrint,printUV).rgb;
-            // Outside, one-way vision film reads as solid print (no ghost of the far side's print through the saloon).
             diffuseColor.rgb=ink;
-            if(GLASS){diffuseColor.a=1.0;if(tramInside<.5 && !gl_FrontFacing)discard;}
-            // Seen from the saloon the print is hidden: body panels read as lining, window film as a dark perforated screen.
+            // From the saloon the print reads as lining, with dark film across the glass.
             if(tramInside>.5){diffuseColor.rgb=GLASS ? vec3(.06,.07,.08) : vec3(.86,.87,.85);if(GLASS)diffuseColor.a=.5;}
-          }`).replace(/GLASS/g,glass?'true':'false');
+          }`).replace(/GLASS/g,glass?'true':'false').replace(/FILM/g,film?'true':'false');
         shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
           if(wrap)totalEmissiveRadiance=vec3(0.0);`);
         shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
           if(wrap)metalnessFactor=0.0;`);
       };
-      material.customProgramCacheKey=()=> 'tram-body-wrap-v6'+(glass?'-glass':'');
+      material.onBeforeCompile=compile(false);
+      material.customProgramCacheKey=()=> 'tram-body-wrap-v7'+(glass?'-glass':'');
+      if(glass){
+        const print=material.clone();
+        print.name='Tram advert film';
+        print.side=T.FrontSide;
+        print.transparent=false;print.opacity=1;print.depthWrite=true;
+        print.onBeforeCompile=compile(true);
+        print.customProgramCacheKey=()=> 'tram-body-wrap-v7-film';
+        const film=new T.Mesh(mesh.geometry,print);
+        film.name=print.name;film.receiveShadow=mesh.receiveShadow;
+        film.userData.tramAdvertFilm=true;
+        films.push([mesh,film]);
+      }
     });
+    for(const [glass,film] of films)glass.add(film);
   }
 }

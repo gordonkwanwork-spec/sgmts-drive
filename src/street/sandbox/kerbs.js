@@ -1,7 +1,7 @@
 import * as T from 'three';
 // H1118A K1: 125 × 250 mm, 25 mm setback over the top 100 mm,
 // with 15 mm rounded arrises at the two ends of the sloping face.
-export function k1Profile(){
+export function k1Profile(arcSteps=4){
  const vertices=[[.125,-.25],[0,-.25],[0,-.1],[.025,0],[.125,0]],out=[];
  for(let i=0;i<vertices.length;i++){
   const p=vertices[i];if(i!==2&&i!==3){out.push(p);continue;}
@@ -11,7 +11,7 @@ export function k1Profile(){
   const start=new T.Vector2(...p).addScaledVector(a,d),end=new T.Vector2(...p).addScaledVector(b,d);
   const angle=Math.atan2(start.y-c.y,start.x-c.x),endAngle=Math.atan2(end.y-c.y,end.x-c.x);let turn=endAngle-angle;
   if(turn>Math.PI)turn-=2*Math.PI;if(turn< -Math.PI)turn+=2*Math.PI;
-  for(let j=0;j<=4;j++)out.push([c.x+.015*Math.cos(angle+turn*j/4),c.y+.015*Math.sin(angle+turn*j/4)]);
+  for(let j=0;j<=arcSteps;j++)out.push([c.x+.015*Math.cos(angle+turn*j/arcSteps),c.y+.015*Math.sin(angle+turn*j/arcSteps)]);
  }
  return out;
 }

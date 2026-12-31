@@ -1,41 +1,51 @@
-// Both endpoints belong to each block's bounds, including the shared point between adjacent blocks.
+// A balanced index over the ordered route. Shared endpoints belong to both leaf bounds.
 export function segmentBlocks(points){
- const blocks=[];
- for(let start=0;start<points.length-1;start+=32){
-  const end=Math.min(start+32,points.length-1);
-  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-  for(let i=start;i<=end;i++){
-   const p=points[i];
-   minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
-   minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
+ function build(start,end){
+  if(end-start<=12){
+   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+   for(let i=start;i<=end;i++){
+    const {x,z}=points[i];
+    minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+    minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+   }
+   return {start,end,minX,maxX,minZ,maxZ,left:null,right:null};
   }
-  blocks.push({start,end,minX,maxX,minZ,maxZ});
+  const middle=(start+end)>>1,left=build(start,middle),right=build(middle,end);
+  return {start,end,left,right,minX:Math.min(left.minX,right.minX),maxX:Math.max(left.maxX,right.maxX),
+   minZ:Math.min(left.minZ,right.minZ),maxZ:Math.max(left.maxZ,right.maxZ)};
  }
- return blocks;
+ return points.length>1?build(0,points.length-1):null;
 }
 
-export function nearestSegment(points,blocks,x,z,sGuess){
- const hinted=Number.isFinite(sGuess),minS=sGuess-100,maxS=sGuess+100;
- let upper=Infinity;
- // The distance to any eligible route vertex is an upper bound on the nearest segment.
- for(const block of blocks){
-  const p=points[block.start];
-  if(hinted&&(p.s<minS||p.s>maxS))continue;
-  upper=Math.min(upper,(x-p.x)**2+(z-p.z)**2);
+function distanceToBounds(node,x,z){
+ const dx=Math.max(node.minX-x,0,x-node.maxX),dz=Math.max(node.minZ-z,0,z-node.maxZ);
+ return dx*dx+dz*dz;
+}
+
+function visit(node,lower,points,x,z,minS,maxS,hit){
+ if(lower>hit.distanceSq+1e-9||points[node.end].s<minS||points[node.start].s>maxS)return;
+ const {left,right}=node;
+ if(left){
+  const a=distanceToBounds(left,x,z),b=distanceToBounds(right,x,z);
+  if(a<=b){visit(left,a,points,x,z,minS,maxS,hit);visit(right,b,points,x,z,minS,maxS,hit);}
+  else{visit(right,b,points,x,z,minS,maxS,hit);visit(left,a,points,x,z,minS,maxS,hit);}
+  return;
  }
- let distanceSq=Infinity,index=-1,fraction=0;
- for(const block of blocks){
-  if(hinted&&(points[block.end].s<minS||points[block.start].s>maxS))continue;
-  const gapX=Math.max(block.minX-x,0,x-block.maxX),gapZ=Math.max(block.minZ-z,0,z-block.maxZ);
-  if(gapX*gapX+gapZ*gapZ>upper+1e-9)continue;
-  for(let i=block.start;i<block.end;i++){
-   const a=points[i],b=points[i+1];
-   if(hinted&&(b.s<minS||a.s>maxS))continue;
-   const dx=b.x-a.x,dz=b.z-a.z;
-   const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
-   const d=(x-a.x-t*dx)**2+(z-a.z-t*dz)**2;
-   if(d<distanceSq){distanceSq=d;upper=d;index=i;fraction=t;}
+ for(let i=node.start;i<node.end;i++){
+  const a=points[i],b=points[i+1];
+  if(b.s<minS||a.s>maxS)continue;
+  const dx=b.x-a.x,dz=b.z-a.z;
+  const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+  const rx=x-a.x-t*dx,rz=z-a.z-t*dz,d=rx*rx+rz*rz;
+  if(d<hit.distanceSq||d===hit.distanceSq&&i<hit.index){
+   hit.distanceSq=d;hit.index=i;hit.fraction=t;
   }
  }
- return {index,fraction,distanceSq};
+}
+
+export function nearestSegment(points,tree,x,z,sGuess){
+ const hit={index:-1,fraction:0,distanceSq:Infinity};
+ const hinted=Number.isFinite(sGuess);
+ if(tree)visit(tree,0,points,x,z,hinted?sGuess-100:-Infinity,hinted?sGuess+100:Infinity,hit);
+ return hit;
 }

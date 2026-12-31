@@ -4,6 +4,8 @@
 // the host centreline), and loop round the D3/D5 roundabout. Checks: no road touches a logistics lot or the corridor reserve;
 // other lot overlaps are reported. Run: node scripts/build-city-network.mjs [--overlay out.png]
 import fs from 'node:fs';
+import {addPhase2Roads} from '../src/city/phase2-roads.js';
+import {applyMarkedRoads} from '../src/city/marked-roads.js';
 import {frames,frameAt,nearestOn,centreline,halfWidth,reserveClash,tieFrame,presetOf} from '../src/street/network.js';
 import {JUNCTIONS,UNDERPASSES,RAILWAY,railSample} from '../src/alignment.js';
 import {pointInPolygon} from '../src/lots/wand.js';
@@ -205,7 +207,11 @@ for(const road of out){
  const layby=data.network?.roads.find(r=>r.id===road.id)?.busLayby;
  if(layby)road.busLayby=layby;
 }
-data.network={source:'OZP S/HSK/2A road reserves traced on the project underlay; city rebuild 2026-11-14',scope:'SGMTS corridor plus the OZP road network around it; logistics lots untouched',roads:out,
+const plazaRoad=out.find(r=>r.id==='city-d6');
+Object.assign(plazaRoad,{endLevel:{y:3.16,length:65},terminalSignalCrossing:false});
+addPhase2Roads(out);
+applyMarkedRoads(out);
+data.network={source:'OZP S/HSK/2A road reserves and Phase 2 street markup',scope:'SGMTS corridor plus the OZP road network around it; logistics lots untouched',roads:out,
  areas:[{id:'roundabout-island',finish:'grass',pts:Array.from({length:24},(_,i)=>{const a=i/24*Math.PI*2,r=RING.r-presetOf({preset:'local',carriageway:8}).carriageway/2-.6;return [+(RING.x+Math.cos(a)*r).toFixed(2),+(RING.z+Math.sin(a)*r).toFixed(2)];})}]};
 const d=x=>JSON.stringify(x);
 fs.writeFileSync(file,'{'+Object.entries(data).map(([k,v])=>d(k)+':'+(Array.isArray(v)?'[\n'+v.map(d).join(',\n')+'\n]':d(v))).join(',')+'}\n');

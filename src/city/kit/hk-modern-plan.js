@@ -164,7 +164,7 @@ function volume(ctx,{P,roles,y0=0,rows,top,sty,shell,inset:ins=.5,record=true}){
  const yTop=y0+rows.reduce((s,row)=>s+row.h,0);if(record)ctx.record(P,y0,yTop+(top?.h??0));
  for(const row of rows){const L=lights[row.light??'random'](r,row.p??.45,row.cool);ctx.facade(P,roles,y,row.h,row.spec,row.sty??sty,()=>L(),row.opts);y+=row.h;}
  if(top)ctx.facade(P,roles,y,top.h,top.spec,top.sty??sty,()=>0);
- if(shell!==false){const S=inset(P,ins);if(S){const st=sink.styles[sty];sink.shells.push({P:S.P,y0,y1:y,wall:shell?.wall??st.wall,roof:shell?.roof??[.6,.59,.55],glass:shell?.glass??st.glass,
+ if(shell!==false){const S=inset(P,ins);if(S){const st=sink.styles[sty];sink.shells.push({P:S.P,y0,y1:y,wall:shell?.wall??st.wall,roof:shell?.roof??[.6,.59,.55],glass:shell?.glass??st.glass,trim:st.trim,podium:!!top&&rows.at(-1).h>=3.2&&y-y0<26&&(shell?.bay??3)>=4.5,
   bay:shell?.bay??3,floor:shell?.floor??rows.at(-1)?.h??3,win:shell?.win??[.6,.55],lit:shell?.lit??.4,kind:shell?.kind??0,gy:shell?.gy??y0,seed:r(),rec:sink.records.length-1});}}
  return y;}
 // Repeat a row spec n times (typical floors).

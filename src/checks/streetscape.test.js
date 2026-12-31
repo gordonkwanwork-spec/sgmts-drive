@@ -39,7 +39,7 @@ for(const b of pedestrianBridges){
 const geometry=cycleGeometry(),p=geometry.attributes.position;for(const v of p.array)assert(Number.isFinite(v));
 const {network}=JSON.parse(fs.readFileSync(new URL('../../public/street/furniture.json',import.meta.url)));
 const {footbridges}=junctions(network,renderedGround);
-assert.deepEqual(footbridges.map(({o})=>o.r.id),['city-d3-d1','city-hatsuen-east','city-tin-ha']);
+assert.deepEqual(footbridges.map(({o})=>o.r.id),['city-d3-roundabout-south']);
 buildNetwork(network,{ground:renderedGround});
 setCityFootbridges(footbridges);
 for(const {o,d} of footbridges){

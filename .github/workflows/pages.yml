@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # Saved versions: "path=tag". Each is built from its tag into /versions/<path>/; existing links never change.
-  SAVED_VERSIONS: "2026-09-23=game-2026-09-23-optimized 2026-09-24=game-2026-09-24 2026-09-25=game-2026-09-25 2026-11-18-classic=classic-before-city-2026-11-18"
+  SAVED_VERSIONS: "2026-09-23=game-2026-09-23-optimized 2026-09-24=game-2026-09-24 2026-09-25=game-2026-09-25 2026-11-18-classic=classic-before-city-2026-11-18 2026-11-25-city=city-before-corridor-2026-11-25"
 
 jobs:
   deploy:
@@ -31,7 +31,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npm run build
+      # The start-up results in public/baked belong to these exact sources, so nothing may be regenerated here.
+      - run: npx vite build && node scripts/prune-web.mjs dist
       - name: Add saved versions
         run: |
           mkdir -p site && cp -R dist/. site/
@@ -41,6 +42,7 @@ jobs:
             git worktree add --detach "$RUNNER_TEMP/$path" "$ref"
             (cd "$RUNNER_TEMP/$path" && npm ci && npm run build)
             mkdir -p "site/versions/$path"
+            if [ "$path" = 2026-11-25-city ]; then node scripts/prune-web.mjs "$RUNNER_TEMP/$path/dist"; fi
             cp -R "$RUNNER_TEMP/$path/dist/." "site/versions/$path/"
           done
       - uses: actions/configure-pages@v5

@@ -5,7 +5,7 @@ import {STOPS} from './alignment.js';
 // Saloon fit-out added in code on top of art.glb (section-local metres, front of vehicle is -z).
 // Measured from the model: doorways centred at z −1.2 / +1.6 in every section, ceiling cove slopes from
 // x 1.17 m (y 2.60) to 0.98 m (y 2.90), aisle floor 0.63 m, ceiling 3.05 m, podium seat backs at z ±3.
-export const DOOR_Z=[-1.2,1.6];
+export const DOOR_Z=[-1.2,1.6];// the former art.glb; the new vehicle's doorways are DOORWAYS in passenger.js
 const SALOON={section_front:[-2.1,4.9],section_mid:[-4.9,4.9],section_rear:[-4.9,2.1]};
 const COVE_TILT=Math.atan2(.19,.3),AD=[.66,.22],AD_PITCH=.74;
 export const INTERIOR_ADVERTS=['billboard-coffee','billboard-dining','billboard-family','billboard-fitness','billboard-harbour','billboard-shopping',...STOPS.map(s=>'billboard-'+s.id)];
@@ -56,7 +56,7 @@ function advertSlots(name){const [z0,z1]=SALOON[name],cuts=[z0,DOOR_Z[0]-.62,DOO
  for(let i=0;i<cuts.length;i+=2){const a=cuts[i]+.06,b=cuts[i+1]-.06,n=Math.floor((b-a)/AD_PITCH);for(let k=0;k<n;k++)slots.push(a+(b-a)/2+(k-(n-1)/2)*AD_PITCH);}return slots;}
 
 // Live displays: one canvas per vehicle for the ceiling next-stop signs, one for the door-header route maps.
-function display(w,h){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return {canvas,map,material:new T.MeshBasicMaterial({map,toneMapped:false}),key:''};}
+export function display(w,h){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return {canvas,map,material:new T.MeshBasicMaterial({map,toneMapped:false}),key:''};}
 
 // Static fit-out geometries built once per section type and shared across all 23 vehicles.
 const fitOutCache=new Map();
@@ -99,17 +99,17 @@ export function furnishTram(tram,adverts,index=0){
 
 const FONT='"Segoe UI",Helvetica,Arial,sans-serif',ZH='"PingFang HK","Microsoft JhengHei",sans-serif';
 // next: index of the next (or current, while dwelling) stop; dir: travel direction; blink: on/off phase.
-export function drawTramScreens(tram,{next,dir,here,blink}){
- const {next:n,route:r}=tram.screens,st=STOPS[next],key=[next,dir,here,blink].join();if(key===n.key)return false;n.key=r.key=key;
+export function drawTramScreens(tram,{next,dir,here,blink,stops=STOPS}){
+ const {next:n,route:r}=tram.screens,st=stops[next],key=[next,dir,here,blink].join();if(key===n.key)return false;n.key=r.key=key;
  let x=n.canvas.getContext('2d');x.fillStyle='#0b1b2e';x.fillRect(0,0,512,150);x.textBaseline='middle';
  if(st){x.fillStyle='#ffb347';x.font=`500 22px ${FONT}`;x.textAlign='left';x.fillText(here?'本站 This stop':'下一站 Next stop',18,32);
   x.fillStyle='#fff';x.font=`600 44px ${ZH}`;x.fillText(st.zh,18,98);const w=x.measureText(st.zh).width;x.font=`500 32px ${FONT}`;x.fillText(st.name,36+w,100);}
  else{x.fillStyle='#fff';x.font=`500 30px ${FONT}`;x.textAlign='center';x.fillText('終點站 Terminus',256,75);}
  n.map.needsUpdate=true;
  // Route strip: stops left to right in travel order; passed stops grey, next/current blinks, later stops white.
- x=r.canvas.getContext('2d');x.fillStyle='#10202c';x.fillRect(0,0,1024,128);const order=dir===1?STOPS.map((_,i)=>i):STOPS.map((_,i)=>6-i),gap=1024/7,cy=42;
+ x=r.canvas.getContext('2d');x.fillStyle='#10202c';x.fillRect(0,0,1024,128);const order=dir===1?stops.map((_,i)=>i):stops.map((_,i)=>stops.length-1-i),gap=1024/stops.length,cy=42;
  x.strokeStyle='#e8762c';x.lineWidth=8;x.beginPath();x.moveTo(gap/2,cy);x.lineTo(1024-gap/2,cy);x.stroke();
- order.forEach((i,k)=>{const cx=gap*(k+.5),passed=order.indexOf(next)>k,current=i===next,s=STOPS[i];
+ order.forEach((i,k)=>{const cx=gap*(k+.5),passed=order.indexOf(next)>k,current=i===next,s=stops[i];
   x.fillStyle=passed?'#5d6870':current?(blink?'#ffcf33':'#10202c'):'#ffffff';x.strokeStyle=passed?'#5d6870':current?'#ffcf33':'#e8762c';x.lineWidth=5;x.beginPath();x.arc(cx,cy,current?17:12,0,Math.PI*2);x.fill();x.stroke();
   x.fillStyle=passed?'#7c878e':current?'#ffcf33':'#ffffff';x.textAlign='center';x.font=`600 24px ${ZH}`;x.fillText(s.zh,cx,cy+40);x.font=`16px ${FONT}`;x.fillText(s.name.length>15?s.name.replace('Hung Shui Kiu','HSK'):s.name,cx,cy+68);});
  x.fillStyle='#e8762c';x.beginPath();x.moveTo(1012,cy);x.lineTo(998,cy-10);x.lineTo(998,cy+10);x.fill();

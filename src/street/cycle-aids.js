@@ -1,7 +1,7 @@
 // Visual adaptation of TD's typical traffic-aids arrangements (not a dimensioned engineering layout).
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {LENGTH,CROSSINGS,LEVEL_TRACK_GAPS,CYCLE_GAPS,cycleBridgeAt,cycleCrossing,cycleSample,cycleBridgeHeight} from '../alignment.js';
+import {LENGTH,CROSSINGS,LEVEL_TRACK_GAPS,CYCLE_GAPS,CYCLE_INTERRUPTS,cycleBridgeAt,cycleCrossing,cycleTrackEnd,cycleSample,cycleBridgeHeight} from '../alignment.js';
 import {cycleSymbol} from './furniture.js';
 
 export const BRIDGE_TRACK_ENDS=CYCLE_GAPS.flatMap(g=>[{s:g.start,dir:1},{s:g.end,dir:-1}]);
@@ -20,9 +20,12 @@ const verge=s=>cycleBridgeAt(s)?2.08:2.5;
 export function cycleSignPose(s,dir,lat=dir*verge(s)){const p=cycleSample(s);return {x:p.x+p.lx*lat,y:surface(s),z:p.z+p.lz*lat,yaw:p.heading+(dir===1?0:Math.PI)};}
 
 export function buildCycleAids(ribbon,white,metal){
+ const limit=cycleTrackEnd();
+ const end=CYCLE_INTERRUPTS.find(g=>g.start<limit&&g.end>=limit)?.start??limit;
+ const ends=CYCLE_ENDS.filter(e=>e.s<end).concat({s:end,dir:1});
  const group=new T.Group();group.name='Cycle track traffic aids';const buckets=new Map(),materials={};
  const add=(name,g,m)=>{if(g.index?!g.index.count:!g.attributes.position.count){g.dispose();return;}(buckets.get(name)||buckets.set(name,{m,parts:[]}).get(name)).parts.push(g);};
- const paint=(name,a,b,l,r,m=white,h=.025)=>{if(b<=0||a>=LENGTH)return;add(name,ribbon(Math.max(0,a),Math.min(LENGTH,b),l,r,h),m);};
+ const paint=(name,a,b,l,r,m=white,h=.025)=>{if(b<=0||a>=end)return;add(name,ribbon(Math.max(0,a),Math.min(end,b),l,r,h),m);};
  function texture(kind){if(materials[kind])return materials[kind];const c=document.createElement('canvas');c.width=256;c.height=kind==='slow'||kind==='end'?512:256;const x=c.getContext('2d');x.lineJoin=x.lineCap='round';
   const text=(t,y,size=52)=>{x.fillStyle='#111';x.font=`bold ${size}px "PingFang HK",sans-serif`;x.textAlign='center';x.fillText(t,128,y);};
   const bike=()=>x.drawImage(cycleSymbol(),0,105,128,110,46,103,164,112);
@@ -52,9 +55,9 @@ export function buildCycleAids(ribbon,white,metal){
   add('Cycle sign backs',new T.PlaneGeometry(size,size).rotateY(Math.PI).translate(0,0,.043).applyMatrix4(matrix),metal);
   if(post)add('Cycle sign posts',new T.CylinderGeometry(.032,.032,y+.1,8).translate(p.x,p.y+(y+.1)/2,p.z),metal);
  }
- const crossingNear=(s,d=3)=>CYCLE_PEDESTRIAN.some(c=>Math.abs(c.s-s)<d),endNear=s=>CYCLE_ENDS.some(e=>Math.abs(e.s-s)<17);
+ const crossingNear=(s,d=3)=>CYCLE_PEDESTRIAN.some(c=>Math.abs(c.s-s)<d),endNear=s=>ends.some(e=>Math.abs(e.s-s)<17);
  // Edge lines break across pedestrian routes; the centreline becomes hatched on approaches.
- for(let s=0;s<LENGTH;s+=1){if(crossingNear(s+.5,2))continue;for(const side of [-1,1])paint('Cycle edge lines',s,s+1,side*1.86-.045,side*1.86+.045);
+ for(let s=0;s<end;s+=1){if(crossingNear(s+.5,2))continue;for(const side of [-1,1])paint('Cycle edge lines',s,s+1,side*1.86-.045,side*1.86+.045);
   if(!crossingNear(s+.5,15)&&!endNear(s+.5)&&s%6<2)paint('Cycle centre dashes',s,s+1,-.05,.05);}
  function hatch(a,b){if(b-a<2)return;for(const d of [-1,1])paint('Cycle hatched divider',a,b,d*.28-.045,d*.28+.045);
   for(let s=a;s<b-1;s+=2)paint('Cycle hatched divider',s,s+1,q=>-.24+(q-s)*.48,q=>-.17+(q-s)*.48);}
@@ -62,12 +65,13 @@ export function buildCycleAids(ribbon,white,metal){
  for(const c of CYCLE_PEDESTRIAN){paint('Cycle pedestrian crossing',c.s-1.8,c.s+1.8,-2,2,amber,.019);
   for(const dir of [-1,1]){const approach=c.s-dir*8;hatch(Math.min(c.s-dir*3,c.s-dir*14),Math.max(c.s-dir*3,c.s-dir*14));
    mark('slow',c.s-dir*21,dir);mark('bike',approach,dir);sign('pedestrian',c.s-dir*16,dir);sign('keep-left',c.s-dir*4,dir,{lat:0,y:.95,size:.38});}}
- for(let s=25;s<LENGTH-5;s+=70){if(crossingNear(s,26)||endNear(s))continue;for(const dir of [-1,1])mark('bike',s,dir,3.2);}
- for(const e of CYCLE_ENDS){hatch(Math.min(e.s-e.dir*15,e.s-e.dir*2),Math.max(e.s-e.dir*15,e.s-e.dir*2));mark('end',e.s-e.dir*5.3,e.dir,4);
-  sign('dismount',e.s-e.dir*9,e.dir);if(e.s===0||e.s===LENGTH)sign('cycle',e.s-e.dir*2,-e.dir);}
+ for(let s=25;s<end-5;s+=70){if(crossingNear(s,26)||endNear(s))continue;for(const dir of [-1,1])mark('bike',s,dir,3.2);}
+ for(const e of ends){hatch(Math.min(e.s-e.dir*15,e.s-e.dir*2),Math.max(e.s-e.dir*15,e.s-e.dir*2));mark('end',e.s-e.dir*5.3,e.dir,4);
+  sign('dismount',e.s-e.dir*9,e.dir);if(e.s===0||e.s===end)sign('cycle',e.s-e.dir*2,-e.dir);}
  const yellow=new T.MeshStandardMaterial({color:0xffca18,roughness:.64});
  for(const e of signedEnds){
   const s=e.s-e.dir*.32;
+  if(s>=end)continue;
   sign('track-end',s,e.dir,{size:.90});sign('cycle',s,-e.dir);
   for(const lat of [-1.58,0,1.58]){
    const p=cycleSignPose(s,e.dir,lat);

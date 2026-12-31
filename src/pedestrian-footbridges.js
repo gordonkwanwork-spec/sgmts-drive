@@ -51,7 +51,7 @@ export function clearOfBridgeStructure(x,z,margin){
 }
 export let cityPedestrianBridges=[];
 let walkBridges=pedestrianBridges;
-export function setCityFootbridges(sites){
+export function setCityFootbridges(sites,crossingAllowed=()=>true){
  cityPedestrianBridges=sites.map(({o,d,frame:f})=>{
   // Local X points back along the road. Local Z carries the deck across it.
   const tx=-f.lx,tz=-f.lz,frame={x:f.x,z:f.z,tx,tz,lx:tz,lz:-tx,heading:Math.atan2(-tx,-tz)};
@@ -61,7 +61,7 @@ export function setCityFootbridges(sites){
    return {x:edge.x+edge.lx*lat,z:edge.z+edge.lz*lat,y:edge.y+(edge.crossSlope||0)*lat+streetLevel(o.r,accessD,lat)+.01};
   });
  });
- walkBridges=pedestrianBridges.concat(cityPedestrianBridges);
+ walkBridges=pedestrianBridges.filter(b=>crossingAllowed(b.road)).concat(cityPedestrianBridges);
 }
 // Lower only the terrain triangles that can reach an entrance. Street and deck levels stay independent.
 export function cityForecourtGround(x,z,y,margin){

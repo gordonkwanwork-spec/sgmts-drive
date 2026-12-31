@@ -5,7 +5,7 @@ import {bridgeWalkY,liftApronY} from './a2-footbridge.js';
 import {siteCoordinates,squareFloor,galleryY} from './a2-site.js';
 import * as T from 'three';
 import {crossingY,cycleAprons} from './city/crossings.js';
-import {sample,roadSection,projectFrame,STOPS,LENGTH,footpathHeight,cycleSample,cycleBridgeHeight,cycleCrossing,JUNCTIONS,UNDERPASSES,junctionPavement,crossingGeometry,PLATFORM_RISE} from './alignment.js';
+import {sample,roadSection,projectFrame,STOPS,LENGTH,footpathHeight,cycleSample,cycleBridgeHeight,cycleCrossing,cycleTrackEnd,JUNCTIONS,UNDERPASSES,junctionPavement,crossingGeometry,PLATFORM_RISE} from './alignment.js';
 import {streetHeight,surfaceSampler} from './street/network.js';
 import {lotHeight} from './city/blocks.js';
 import {ROAD,nearest} from './street/roads.js';
@@ -24,7 +24,10 @@ const apronHeight=surfaceSampler(cycleAprons.map(geometry=>({geometry})));
 const accessHeight=surfaceSampler(accessMeshes),ALL_CROSSINGS=[...JUNCTIONS,...UNDERPASSES];
 // Walkable surface from the route cross-section: carriageway/deck, platform tops, footpath, then terrain.
 // ponytail: analytic cross-section, no mesh raycast; station stairs/canopy columns are not modelled.
+let extensionGround=()=>null,crossingAllowed=()=>true;
+export function setExtensionGround(findGround,allowCrossing=()=>true){extensionGround=findGround;crossingAllowed=allowCrossing;}
 export function groundAt(x,z,sGuess,fromY){
+ const extension=extensionGround(x,z,sGuess,fromY);if(extension)return extension;
  const s=clamp(projectFrame(x,z,sGuess),0,LENGTH),r=sample(s),lat=(x-r.x)*r.lx+(z-r.z)*r.lz,e=roadSection(s);
  const river=promenadeFloor(x,z,fromY,renderedGround);
  if(river?.below)return {s,lat,y:river.y};
@@ -41,7 +44,7 @@ export function groundAt(x,z,sGuess,fromY){
  const apron=apronHeight(x,z);if(apron!==null)return {s,lat,y:apron};
  // Rebuilt junctions and under-viaduct roads (src/city/crossings.js): kerb-return rings, arm footways and medians are raised;
  // the side carriageway and the fill between kerb returns sit at road level; land inside a kerb-return circle falls through to terrain.
- for(const j of ALL_CROSSINGS){if(Math.abs(s-j.s)>j.extent+45)continue;const g=crossingGeometry(j),dx=x-g.C.x,dz=z-g.C.z,d=dx*g.u.x+dz*g.u.z,ee=dx*g.n.x+dz*g.n.z,h=j.halfWidth;
+ for(const j of ALL_CROSSINGS){if(!crossingAllowed(j)||Math.abs(s-j.s)>j.extent+45)continue;const g=crossingGeometry(j),dx=x-g.C.x,dz=z-g.C.z,d=dx*g.u.x+dz*g.u.z,ee=dx*g.n.x+dz*g.n.z,h=j.halfWidth;
   if(Math.abs(d)>j.extent||Math.abs(ee)>h+(j.underpass?j.footway:(j.R||8)))continue;const base=crossingY(j,x,z);
   if(j.underpass){if(Math.abs(ee)<=h+j.footway)return {s,lat,y:base+(Math.abs(ee)>h||Math.abs(ee)<j.median/2?.18:.03)};continue;}
   const pave=junctionPavement(j,x,z);if(pave!==null)return {s,lat,y:base+pave};
@@ -55,7 +58,7 @@ export function groundAt(x,z,sGuess,fromY){
  if(STOPS.some(st=>st.platforms.some(p=>Math.abs(s-st.s-p.centerOffset)<st.footprintLength/2&&lat*p.side>=st.platformLateral-.3&&lat*p.side<st.platformLateral+st.width+.5)))return {s,lat,y:r.y+.32+PLATFORM_RISE};
  // Access ramps fall from the raised platform to the footpath between the platform end and the ramp foot.
  for(const q of RAMPS)if((s-q.start)*(s-q.end)<=0&&lat*q.side>=e.right-.3&&lat*q.side<q.outer){const u=(s-q.start)/(q.end-q.start);return {s,lat,y:(sample(q.start).y+.32+PLATFORM_RISE)*(1-u)+(r.groundY+footpathHeight(s))*u};}
- if(Math.abs(lat)<Math.max(Math.abs(e.left),e.right)+3.75)return {s,lat,y:r.groundY+depotKerbHeight(s,Math.sign(lat))};
+ if(s<cycleTrackEnd()&&Math.abs(lat)<Math.max(Math.abs(e.left),e.right)+3.75)return {s,lat,y:r.groundY+depotKerbHeight(s,Math.sign(lat))};
  if(Math.abs(s-STOPS[1].s)<160){const local=siteCoordinates(x,z),y=squareFloor(local.x,local.z,fromY);if(y!==null)return {s,lat,y};}
  const street=streetHeight(x,z);if(street!==null)return {s,lat,y:street};
  if(river)return {s,lat,y:river.y};

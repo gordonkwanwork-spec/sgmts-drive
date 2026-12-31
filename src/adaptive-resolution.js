@@ -9,7 +9,7 @@ export function createGovernor({min,max,start=max,target=1000/60}){
   // Call after a resize, mode switch or other known hitch.
   suspend(seconds=2){suspend=Math.max(suspend,seconds);over=0;probe=null;},
   // frameMs: interval since last frame; cpuMs: JS time this frame. Returns true when ratio or shed changed.
-  tick(frameMs,cpuMs,dt){
+  tick(frameMs,cpuMs,dt,canScale=true){
    if(suspend>0){suspend-=dt;avg=target;return false;}
    frameMs=Math.min(50,frameMs);avg+=(frameMs-avg)*.08;
    const cpuBound=cpuMs>target*.8,l=avg/target;
@@ -22,13 +22,13 @@ export function createGovernor({min,max,start=max,target=1000/60}){
    if(l>1.12){calm=0;over+=dt;
     if(over<.6)return false;
     over=0;cooldown=1.2;wait=Math.max(wait,3);
-    if(!cpuBound&&ratio>min+.001){ratio=Math.max(min,Math.min(ratio-.05,ratio*Math.min(.95,Math.max(.7,Math.sqrt(1/l)*.97))));return true;}
+    if(canScale&&!cpuBound&&ratio>min+.001){ratio=Math.max(min,Math.min(ratio-.05,ratio*Math.min(.95,Math.max(.7,Math.sqrt(1/l)*.97))));return true;}
     if(shed<3){shed++;return true;}
     return false;}
    over=Math.max(0,over-dt);
    if(l>=1.05){calm=0;return false;}
    calm+=dt;
    if(shed>0&&calm>20){shed--;calm=0;return true;}
-   if(ratio<max-.001&&(wait-=dt)<=0){probe={from:ratio,t:0,acc:0,n:0};ratio=Math.min(max,ratio+.1);return true;}
+   if(canScale&&ratio<max-.001&&(wait-=dt)<=0){probe={from:ratio,t:0,acc:0,n:0};ratio=Math.min(max,ratio+.1);return true;}
    return false;}};
 }

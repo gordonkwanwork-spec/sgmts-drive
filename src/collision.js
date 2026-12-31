@@ -17,21 +17,36 @@ function worldSphere(m){
 export function collectSolids(scene,skip){
  const soft=new Set();for(const root of skip)root?.traverse(n=>soft.add(n));
  moving.clear();grid.clear();const geometries=new Set();
- for(const top of scene.children)top.traverse(m=>{if(!m.isMesh||soft.has(m)||SOFT.test(m.name)||SOFT.test(m.parent?.name||''))return;
-  m.userData.owner=top;geometries.add(m.geometry);
-  // Static meshes go in a 40 m grid by world sphere; moving vehicles are tested every query.
-  m.updateWorldMatrix(true,false);
-  if(m.matrixAutoUpdate){if(!moving.has(top))moving.set(top,{meshes:[],local:null,inverse:top.matrixWorld.clone().invert()});const v=moving.get(top),local=worldSphere(m).clone().applyMatrix4(v.inverse);v.meshes.push(m);v.local=v.local?v.local.union(local):local;return;}
-  const s=m.userData.sphere=worldSphere(m).clone();
-  for(let i=Math.floor((s.center.x-s.radius)/CELL);i<=Math.floor((s.center.x+s.radius)/CELL);i++)for(let j=Math.floor((s.center.z-s.radius)/CELL);j<=Math.floor((s.center.z+s.radius)/CELL);j++){const k=key(i,j);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(m);}});
+ for(const top of scene.children)addSolidRoot(top,soft,geometries);
  // Build acceleration trees in idle time; a query builds any tree it still needs.
  // Touch devices keep acceleration trees for queried streets only. Without an idle
  // scheduler, nearby() also builds them when a real walking or camera query needs one.
  if(globalThis.matchMedia?.('(pointer:coarse)').matches||!window.requestIdleCallback)return geometries.size;
- const queue=[...geometries];
- const work=deadline=>{while(queue.length&&deadline.timeRemaining()>2){const g=queue.pop();if(!g.boundsTree)g.computeBoundsTree();}if(queue.length)window.requestIdleCallback(work);};
- window.requestIdleCallback(work);
+ // A single large survey mesh can overrun an idle slot. Prepare only small
+ // meshes ahead of time and let nearby() build the larger ones when needed.
+ const queue=[...geometries].filter(g=>(g.index?.count??g.attributes.position.count)<=12000);
+ const work=deadline=>{
+  const end=performance.now()+2;
+  while(queue.length&&deadline.timeRemaining()>2&&performance.now()<end){
+   const geometry=queue.pop();
+   if(!geometry.boundsTree)geometry.computeBoundsTree();
+  }
+  if(queue.length)window.requestIdleCallback(work);
+ };
+ if(queue.length)window.requestIdleCallback(work);
  return geometries.size;
+}
+
+export function addSolidRoot(top,soft,geometries){
+ top.traverse(m=>{
+  if(!m.isMesh||m.userData.tramAdvertFilm||soft?.has(m)||SOFT.test(m.name)||SOFT.test(m.parent?.name||''))return;
+  m.userData.owner=top;geometries?.add(m.geometry);
+  // Static meshes go in a 40 m grid by world sphere; moving vehicles are tested every query.
+  m.updateWorldMatrix(true,false);
+  if(m.matrixAutoUpdate){if(!moving.has(top))moving.set(top,{meshes:[],local:null,inverse:top.matrixWorld.clone().invert()});const v=moving.get(top),local=worldSphere(m).clone().applyMatrix4(v.inverse);v.meshes.push(m);v.local=v.local?v.local.union(local):local;return;}
+  const s=m.userData.sphere=worldSphere(m).clone();
+  for(let i=Math.floor((s.center.x-s.radius)/CELL);i<=Math.floor((s.center.x+s.radius)/CELL);i++)for(let j=Math.floor((s.center.z-s.radius)/CELL);j<=Math.floor((s.center.z+s.radius)/CELL);j++){const k=key(i,j);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(m);}
+ });
 }
 
 // Solid meshes whose bounds reach within `radius` of `centre`; `ignore` holds top-level groups to pass through.

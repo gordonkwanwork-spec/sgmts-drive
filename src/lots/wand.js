@@ -71,4 +71,4 @@ export function wandPolygon(mask,cal,[x,z],eps=1.6,maxPixels=400000,raw=null){
 }
 
 export function polygonArea(poly){let a=0;for(let i=0;i<poly.length;i++){const [x1,z1]=poly[i],[x2,z2]=poly[(i+1)%poly.length];a+=x1*z2-x2*z1;}return Math.abs(a)/2;}
-export function pointInPolygon([x,z],poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
+export function pointInPolygon(p,poly){const x=p[0],z=p[1];let inside=false;for(let i=0,n=poly.length,q=poly[n-1];i<n;i++){const c=poly[i],zi=c[1],zj=q[1];if((zi>z)!==(zj>z)&&x<(q[0]-c[0])*(z-zi)/(zj-zi)+c[0])inside=!inside;q=c;}return inside;}

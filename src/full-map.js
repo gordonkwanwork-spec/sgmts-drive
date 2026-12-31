@@ -7,16 +7,22 @@ const BASE=import.meta.env?.BASE_URL||'/';
 const ZONE=z=>/^R/.test(z)?'#f2c14e':/^C/.test(z)?'#ef6f6c':/^I|^OU\((Industry|Logistics|Enterprise|Port|Mixed)/.test(z)?'#a78bfa':/^G\/IC/.test(z)?'#5aa9ff':/^O|^GB/.test(z)?'#4cc38a':/^V/.test(z)?'#d99a6c':'#9aa7b0';
 const PHASE={go:'#62f59b',amber:'#ffd05a',stop:'#ff7770'};
 const ROUTE=Array.from({length:Math.ceil(LENGTH/20)+1},(_,i)=>sample(Math.min(LENGTH,i*20)));
-const BOX=(()=>{const xs=ROUTE.map(p=>p.x),zs=ROUTE.map(p=>p.z);return {x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};})();
 const LEGEND=[['#f2c14e','住宅 Residential'],['#ef6f6c','商業 Commercial'],['#a78bfa','工業 · 物流 Industry'],['#5aa9ff','政府 · 社區 G/IC'],['#4cc38a','休憩 · 綠化 Open space'],['#d99a6c','鄉村 Village']];
 
-export function createFullMap({live,depot}){
+export function createFullMap({live,depot,route=ROUTE,branch=[],river=[],stops=STOPS,sample:sampleAt=sample}){
+ const points=[...route,...branch],xs=points.map(p=>p.x),zs=points.map(p=>p.z);
+ const BOX={x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
  const root=document.createElement('section');root.className='panel-sheet map-sheet';
  root.innerHTML=`<canvas aria-label="Route map"></canvas><div class="map-legend"><a class="map-comparison-link" href="${BASE}comparison.html" target="_blank" rel="noopener">OZP 建築比較 · Building comparison ↗</a><div class="map-key"><i class="you"></i>你 You<i class="art"></i>其他車輛 Other ART<i class="stn"></i>車站 Station</div><div class="map-key"><i class="sig" style="--c:${PHASE.go}"></i>行 Go<i class="sig" style="--c:${PHASE.amber}"></i>等 Wait<i class="sig" style="--c:${PHASE.stop}"></i>停 Stop</div>${LEGEND.map(([c,t])=>`<div class="map-key"><i class="zone" style="--c:${c}"></i>${t}</div>`).join('')}</div><div class="map-hint"><kbd>↑↓←→</kbd>移動 Pan<kbd>Enter</kbd><span id="map-zoom-hint">放大 Zoom in</span><kbd>Esc</kbd>返回 Back</div>`;
  const cv=root.querySelector('canvas'),ctx=cv.getContext('2d'),view={cx:0,cz:0,k:.2,near:false};
  let lots=[],plan=null,cal=null,loaded=false;
  const dpr=()=>Math.min(2,devicePixelRatio||1);
- const fit=()=>{const w=cv.clientWidth||600,h=cv.clientHeight||400;Object.assign(view,{cx:(BOX.x0+BOX.x1)/2,cz:(BOX.z0+BOX.z1)/2,k:Math.min(h/(BOX.z1-BOX.z0+260),w/(BOX.x1-BOX.x0+260)),near:false});};
+ const fit=()=>{
+  const w=cv.clientWidth||600,h=cv.clientHeight||400;
+  const extraTop=river.length?Math.min(h*.22,root.querySelector('.map-hint').offsetHeight+36):0;
+  const k=Math.min((h-extraTop)/(BOX.z1-BOX.z0+260),w/(BOX.x1-BOX.x0+260));
+  Object.assign(view,{cx:(BOX.x0+BOX.x1)/2,cz:(BOX.z0+BOX.z1)/2-extraTop/(2*k),k,near:false});
+ };
  const kMin=()=>Math.min((cv.clientHeight||400)/(BOX.z1-BOX.z0+260),.1)*.7;
  async function load(){
   if(loaded)return;loaded=true;
@@ -40,10 +46,14 @@ export function createFullMap({live,depot}){
   const trace=(pts,at)=>{ctx.beginPath();pts.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](...P(p.x,p.z)));};
   ctx.lineCap=ctx.lineJoin='round';
   if(depot?.length){trace(depot);ctx.strokeStyle='#05070b';ctx.lineWidth=px(7);ctx.stroke();trace(depot);ctx.strokeStyle='#d9c3f7';ctx.lineWidth=px(3.5);ctx.stroke();const e=depot.at(-1),[x,z]=P(e.x,e.z);label('車廠 Depot',x+px(10),z+px(4),`700 ${px(12)}px system-ui,'PingFang HK',sans-serif`,'#e2d3f8');}
-  trace(ROUTE);ctx.strokeStyle='#05070b';ctx.lineWidth=px(9);ctx.stroke();trace(ROUTE);ctx.strokeStyle='#f5731d';ctx.lineWidth=px(5);ctx.stroke();
+  if(river.length){trace(river);ctx.closePath();ctx.fillStyle='#4c83ab';ctx.fill();}
+  for(const path of [route,branch])if(path.length){
+   trace(path);ctx.strokeStyle='#05070b';ctx.lineWidth=px(9);ctx.stroke();
+   ctx.strokeStyle='#f5731d';ctx.lineWidth=px(5);ctx.stroke();
+  }
   const L=live();
   for(const g of L.signals){const [x,z]=P(g.x,g.z);ctx.fillStyle=PHASE[g.phase]||'#999';ctx.strokeStyle='#05070b';ctx.lineWidth=px(2);ctx.beginPath();ctx.arc(x,z,px(5),0,Math.PI*2);ctx.fill();ctx.stroke();if(k>.45)label(g.name,x+px(9),z+px(4),`${px(11)}px system-ui,sans-serif`,'#d7e5da');}
-  for(const st of STOPS){const p=sample(st.s),[x,z]=P(p.x,p.z);ctx.fillStyle='#f4f1ea';ctx.strokeStyle='#f5731d';ctx.lineWidth=px(3);ctx.beginPath();ctx.arc(x,z,px(8),0,Math.PI*2);ctx.fill();ctx.stroke();label(st.zh,x+px(16),z-px(1),`800 ${px(17)}px system-ui,'PingFang HK',sans-serif`);label(st.name,x+px(16),z+px(14),`${px(12)}px system-ui,sans-serif`,'#cfd8d2');}
+  for(const st of stops){const p=sampleAt(st.s),[x,z]=P(p.x,p.z);ctx.fillStyle='#f4f1ea';ctx.strokeStyle='#f5731d';ctx.lineWidth=px(3);ctx.beginPath();ctx.arc(x,z,px(8),0,Math.PI*2);ctx.fill();ctx.stroke();label(st.zh,x+px(16),z-px(1),`800 ${px(17)}px system-ui,'PingFang HK',sans-serif`);if(st.name!==st.zh)label(st.route?`${st.id} · ${st.name}`:st.name,x+px(16),z+px(14),`${px(12)}px system-ui,sans-serif`,'#cfd8d2');}
   for(const o of L.others){const [x,z]=P(o.x,o.z);arrow(x,z,o.angle,'#51d7ff',px(8));}
   {const [x,z]=P(L.you.x,L.you.z);arrow(x,z,L.you.angle,'#ffbf57',px(11));label('你 You',x+px(14),z+px(4),`800 ${px(13)}px system-ui,'PingFang HK',sans-serif`,'#ffd58a');}
   // Scale bar and north.

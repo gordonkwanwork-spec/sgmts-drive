@@ -1,8 +1,10 @@
 // Fit wayfinding after loading the street, furniture and building models. The
 // same poses and sizes drive both the clearance test and the rendered meshes.
+import {baked} from '../baked.js';
 import * as T from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
 import {circleIntersects} from '../lots/geometry.js';
+import {pointInPolygon} from '../lots/wand.js';
 import {cityPedestrianBridges} from '../pedestrian-footbridges.js';
 import {frameAt,nearestOn} from '../street/network.js';
 import {LOOP,project} from '../alignment.js';
@@ -57,7 +59,7 @@ function sceneIndex(scene,requests,mats,buildings){
   const road=m===mats.tactile||m===mats.road||m===mats.busBay||m.map&&m.map===mats.road.map||/continuous-green-cycleway|Elevated cycle connection/.test(mesh.name);
   const floor=mesh.userData.cityTerrain||pavingMaps.has(m.map)||[mats.grass,mats.walk,mats.walkBuff,mats.walkGrey,mats.channel].includes(m)||mesh.name==='Plot paving';
   const publicPaving=[mats.walk,mats.walkGrey,mats.walkBuff].includes(m) && mesh.name!=='Plot paving';
-  const kind=road?'road':publicPaving?'paving':floor?'ground':'solid';
+  const kind=road?'road':publicPaving?'paving':m===mats.channel?'channel':floor?'ground':'solid';
   if(mesh.isInstancedMesh){
    for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,instance);world.multiplyMatrices(mesh.matrixWorld,instance);add(mesh,world,kind);}
   }else add(mesh,mesh.matrixWorld,kind);
@@ -79,10 +81,11 @@ function sceneIndex(scene,requests,mats,buildings){
    if(tree(o.g).intersectsBox(test,localWorld)){hit=true;break;}
   }});return hit;
  }
- function floorAt(x,z,expected){
+ function floorAt(x,z,expected,splitter){
+  if(splitter&&!pointInPolygon([x,z],splitter.outline))return -Infinity;
   let y=-Infinity;const c=cells.get(cellKey(Math.floor(x/CELL),Math.floor(z/CELL)));
   for(const o of c?.items||[]){
-   if(o.kind!=='paving'||o.bounds.max.y<expected-2||o.bounds.min.y>expected+1.8||x<o.bounds.min.x||x>o.bounds.max.x||z<o.bounds.min.z||z>o.bounds.max.z)continue;
+   if(!(o.kind==='paving'||splitter&&o.kind==='channel')||o.bounds.max.y<expected-2||o.bounds.min.y>expected+1.8||x<o.bounds.min.x||x>o.bounds.max.x||z<o.bounds.min.z||z>o.bounds.max.z)continue;
    ray.origin.set(x,expected+1.8,z);ray.direction.copy(down);ray.applyMatrix4(inv.copy(o.world).invert());
    const hit=tree(o.g).raycastFirst(ray,T.DoubleSide);if(hit)y=Math.max(y,hit.point.applyMatrix4(o.world).y);
   }
@@ -122,6 +125,15 @@ function* positions(s,width){
     const lat=dir*(half+offset);
     yield {placementD:at,x:f.x+f.lx*lat,z:f.z+f.lz*lat,y:f.y,yaw:Math.atan2(-dir*f.tx,-dir*f.tz)};
    }
+  }
+ }else if(s.splitter){
+  const {road,tip,dir}=s.splitter;
+  for(const back of [3.5,4.5,2.5,5.5]){
+   const {x,z,tx,tz}=frameAt(road.F,tip-dir*back);
+   const eye=approachEye(s.approach,{x,z}),yaw=Math.atan2(eye.x-x,eye.z-z);
+   const along=Math.atan2(tz,-tx),parallel=Math.cos(yaw-along)<0?along+Math.PI:along;
+   yield {x,z,y:s.y,yaw};
+   yield {x,z,y:s.y,yaw:parallel};
   }
  }else if(s.corner){
   const {arc,centre,radius}=s.corner;
@@ -198,7 +210,7 @@ function fit(s,index,placed){
  for(const [width,height,brace] of options(s)){
   for(const p of positions(s,width)){
    const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
-   const floor=(side,depth)=>index.floorAt(p.x+side*cos+depth*sin,p.z-side*sin+depth*cos,p.y);
+   const floor=(side,depth)=>index.floorAt(p.x+side*cos+depth*sin,p.z-side*sin+depth*cos,p.y,s.splitter);
    const y=floor(0,0);if(!Number.isFinite(y)||Math.abs(y-p.y)>1.65)continue;
    const feet=signPosts(width);
    const foundations=feet.map(x=>({post:floor(x,-.11)-y,brace:brace?floor(x,-brace)-y:0}));
@@ -206,7 +218,8 @@ function fit(s,index,placed){
    if(placed.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<(q.width+width)/2+2))continue;
    const matrix=new T.Matrix4().makeRotationY(p.yaw).setPosition(p.x,y,p.z);
    const envelope=new T.Box3(new T.Vector3(-width/2-.28,0,-Math.max(.30,brace+.15)),new T.Vector3(width/2+.28,0,.34));
-   if(index.touches(envelope,matrix,-2.5,2.3+height+.16,true)||index.touches(envelope,matrix,.34,2.3+height+.16))continue;
+   // The splitter sits over the carriageway mesh. The deck checks below cover the whole board footprint.
+   if(index.touches(envelope,matrix,s.splitter?-.035:-2.5,2.3+height+.16,true)||index.touches(envelope,matrix,.34,2.3+height+.16))continue;
    envelope.min.y=.34;envelope.max.y=2.3+height;
    const sight=readable(s,p,y+2.3+height/2,width,index,placed,envelope.applyMatrix4(matrix));
    if(!sight)continue;
@@ -228,20 +241,29 @@ export function installDirectionSigns(scene,env,modern,lotGroup){
  const streets=scene.getObjectByName('Drawn street network');if(!streets)return;
  const g=streets.userData,requests=[];
  for(const ring of g.roundabouts)for(const e of ring.entries){
-  if(e.exits.length===3)requests.push({...e.advance,diagram:'ring',rows:e.exits.map((destination,i)=>({destination,turn:['left','ahead','right'][i]}))});
+  if(e.exits.length===3&&e.exits.every(Boolean))requests.push({...e.advance,diagram:'ring',rows:e.exits.map((destination,i)=>({destination,turn:['left','ahead','right'][i]}))});
  }
  requests.push(...g.directionSigns.filter(s=>s.flag),...g.directionSigns.filter(s=>!s.flag));
  if(g.terminalDirection)requests.push(g.terminalDirection);
- const buildings=modern.userData.sink.shells.map(s=>({poly:s.P.map(p=>[p.x,p.z]),minY:s.y0,maxY:s.y1}));
- for(const lot of lotGroup.userData.cityPlan)for(const poly of lot.footprints)buildings.push({poly,minY:-Infinity,maxY:Infinity});
- const index=sceneIndex(scene,requests,env.materials,buildings),placed=[],batches=new Map();
+ // Which requests find a clear place, and where. Finding out means testing each board against everything built around it.
+ const found=baked('signs',()=>{
+  const buildings=modern.userData.sink.shells.map(s=>({poly:s.P.map(p=>[p.x,p.z]),minY:s.y0,maxY:s.y1}));
+  for(const lot of lotGroup.userData.cityPlan)for(const poly of lot.footprints)buildings.push({poly,minY:-Infinity,maxY:Infinity});
+  const index=sceneIndex(scene,requests,env.materials,buildings),placed=[],list=[];
+  for(const [i,request] of requests.entries()){
+   const sign=bridgeFit(request,index,placed)||fit(request,index,placed);if(!sign)continue;
+   placed.push(sign);
+   const own=Object.fromEntries(Object.entries(sign).filter(([k,v])=>v!==request[k]&&!['body','views'].includes(k)));
+   list.push([i,own]);
+  }
+  return list;
+ }),placed=[],batches=new Map();
  function batch(key,geo,mat,p,scale,rot,ch){
   const id=geo.uuid+'|'+mat.uuid+'@'+ch;if(!batches.has(id))batches.set(id,{key,geo,mat,ch,list:[]});
   batches.get(id).list.push(new T.Matrix4().compose(p,new T.Quaternion().setFromEuler(rot),scale));
  }
- for(const request of requests){
-  const sign=bridgeFit(request,index,placed)||fit(request,index,placed);if(!sign)continue;
-  placed.push(sign);const ch=Math.floor(project(sign.x,sign.z)/240);destinationSign(batch,sign,ch);
+ for(const [i,own] of found){
+  const sign={...requests[i],...own};placed.push(sign);const ch=Math.floor(project(sign.x,sign.z)/240);destinationSign(batch,sign,ch);
   if(sign.mounted)continue;
   for(const side of signPosts(sign.width)){
    const x=sign.x+Math.cos(sign.yaw)*side,z=sign.z-Math.sin(sign.yaw)*side;

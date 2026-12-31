@@ -16,7 +16,7 @@ export function addArrivalScreens(root,st,heightAt){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const face=new T.MeshBasicMaterial({map,toneMapped:false});
   // Canopy LED strip length, screens at its quarter points.
-  const x=-platform.side*(7.05+st.width*.5+INSET);
+  const x=-platform.side*(st.island?st.platformEdge-1.25:st.platformEdge+st.width*.5+INSET);
   for(let k=1;k<=COUNT;k++){const z=-platform.centerOffset-36+72*k/(COUNT+1),g=new T.Group();g.name='Arrival screen';
    g.position.set(x,caseBottom+caseHeight/2+heightAt(st.s-z)-heightAt(st.s),z);
    g.add(new T.Mesh(new T.BoxGeometry(SCREEN[0]+2*FRAME,caseHeight,.07),housing));
@@ -24,7 +24,7 @@ export function addArrivalScreens(root,st,heightAt){
     // Match the pitched underside from build_assets.py at each fixing, from the front lip to the rear haunch.
     const hangerX=side*SCREEN[0]*.35;
     const fromCurb=Math.abs(x+hangerX)-st.platformEdge;
-    const soffit=PLATFORM_RISE+3.27-.22*(fromCurb-.5)/(st.width-.75-.5);
+    const soffit=st.terrain==='covered'?5.33:st.island?3.12:PLATFORM_RISE+3.27-.22*(fromCurb-.5)/(st.width-.75-.5);
     const length=soffit-(caseBottom+caseHeight)+.005;
     const hanger=new T.Mesh(new T.CylinderGeometry(.015,.015,length),rod);
     hanger.position.set(hangerX,(caseHeight+length)/2,0);g.add(hanger);}

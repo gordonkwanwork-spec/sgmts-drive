@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {mergeByMaterial} from './batching.js';
 import {riversideSquareFloor} from './a2-square-extension.js';
-import {datum,frontage,pavingY,portalX,portalZ,halfWidth,halfRun,zMin,zMax,worldCoordinates,galleryEdge} from './a2-site.js';
+import {datum,frontage,pavingY,portalX,portalZ,halfWidth,halfRun,zMin,zMax,worldCoordinates,galleryEdge,galleryEaveX,westSiteX,westSiteZ} from './a2-site.js';
 
 const stone=new T.MeshStandardMaterial({color:0xd2c7ae,roughness:.88});
 const wood=new T.MeshStandardMaterial({color:0x936c49,roughness:.83});
@@ -34,7 +34,7 @@ export function buildSquarePaving(group){
  const zs=new Set([zMin,zMax,...portalZ.flatMap(z=>[z-halfRun,z+halfRun])]);
  for(let z=zMin;z<=zMax;z+=2)zs.add(z);
  const rows=[...zs].sort((a,b)=>a-b);
- const xs=[-70,-63,-58,portalX-halfWidth,portalX+halfWidth,-36,-29,-24,-21,-18];
+ const xs=[-70,-63,-58,portalX-halfWidth,portalX+halfWidth,-36,-29,-24,-21,-18].sort((a,b)=>a-b);
  // One surface from the cycleway to the concourse, with actual stairwell openings.
  // Tint the pedestrian approaches and transverse strips within the same mesh.
  for(let i=0;i<rows.length-1;i++){
@@ -164,7 +164,8 @@ export function buildArcade(parent,plant,chunk){
  }
  const emap=new T.CanvasTexture(nc);emap.wrapS=emap.wrapT=T.RepeatWrapping;emap.colorSpace=T.SRGBColorSpace;emap.anisotropy=8;
  const glazing=new T.MeshStandardMaterial({map,emissiveMap:emap,roughness:.47,metalness:.18});
- function block(x,z,w,d,r,bottom,top,mat){
+ function block(oldX,oldZ,w,d,r,bottom,top,mat){
+  const x=westSiteX(oldX),z=westSiteZ(oldZ);
   const pts=[];for(const [sx,sz,start] of [[1,1,0],[-1,1,90],[-1,-1,180],[1,-1,270]])
    for(let i=0;i<=7;i++){const a=(start+i*90/7)*Math.PI/180;pts.push([x+sx*(w/2-r)+Math.cos(a)*r,z+sz*(d/2-r)+Math.sin(a)*r]);}
   const p=[],uv=[],idx=[];let along=0;
@@ -181,7 +182,7 @@ export function buildArcade(parent,plant,chunk){
  const approach=[],tri=[];
  for(const edge of galleryEdge){
   const k=approach.length/3;
-  approach.push(edge.x,edge.y-datum,edge.z,-114,.49,edge.z);
+  approach.push(edge.x,edge.y-datum,edge.z,galleryEaveX,.49,edge.z);
   if(k)tri.push(k-2,k-1,k,k,k-1,k+1);
  }
  const apron=new T.BufferGeometry();apron.setAttribute('position',new T.Float32BufferAttribute(approach,3));apron.setIndex(tri);apron.computeVertexNormals();
@@ -192,8 +193,8 @@ export function buildArcade(parent,plant,chunk){
  block(-130,7,34,141,6,5.75,13.2,glazing);
  block(-130,7,34.6,141.6,6,13.2,13.8,pale);
  for(let z=-57;z<=72;z+=4.1){
-  const fin=new T.Mesh(new T.BoxGeometry(.45,7.45,.16),pale);fin.position.set(-112.9,9.48,z);fin.castShadow=true;g.add(fin);
-  if((Math.round((z+57)/4.1)%2)===0){const col=new T.Mesh(new T.CylinderGeometry(.28,.34,4.8,10),trim);col.position.set(-114.2,2.86,z);g.add(col);}
+  const fin=new T.Mesh(new T.BoxGeometry(.45,7.45,.16),pale);fin.position.set(westSiteX(-112.9),9.48,westSiteZ(z));fin.castShadow=true;g.add(fin);
+  if((Math.round((z+57)/4.1)%2)===0){const col=new T.Mesh(new T.CylinderGeometry(.28,.34,4.8,10),trim);col.position.set(westSiteX(-114.2),2.86,westSiteZ(z));g.add(col);}
  }
  for(const [z,d] of [[-40,31],[48,38]]){
   block(-132,z,23,d,5,13.8,21.5,glazing);block(-132,z,23.7,d+.6,5,21.5,21.95,pale);
@@ -202,7 +203,7 @@ export function buildArcade(parent,plant,chunk){
  block(-132,-33,16,22,2.8,21.9,42,glazing);block(-132,-33,16.6,22.6,2.8,42,42.45,trim);
  for(const z of [-65,-15,0,15,68]){
   block(-120,z,6.8,7.5,2,13.8,14.2,pale);block(-120,z,6.2,7,1.8,14.2,14.27,sage);
-  const w=worldCoordinates(-120,z);plant(new T.Vector3(w.x,datum+14.27,w.z),Math.abs(Math.sin(z+2)),chunk,false);
+  const w=worldCoordinates(westSiteX(-120),westSiteZ(z));plant(new T.Vector3(w.x,datum+14.27,w.z),Math.abs(Math.sin(z+2)),chunk,false);
  }
  arcadeMats={pale,trim,sage,glazing,forecourt:forecourt.material};
  mergeByMaterial(g,{skip:m=>m.name==='A2 commercial forecourt'});

@@ -129,7 +129,23 @@ function cabinetArt(name){const plate=name==='cabinet_plate',side=name==='td_wra
  return done();}
 const kitLibraries=new WeakMap();
 export function kitLibrary(streetKit){if(kitLibraries.has(streetKit))return kitLibraries.get(streetKit);const cache={},stickers={};
- const parts=name=>{if(cache[name])return cache[name];if(name==='railing_post'){const byMaterial=new Map();for(const p of type2PostParts(furnitureMaterials().galvanised)){if(!byMaterial.has(p.material))byMaterial.set(p.material,[]);const geo=p.geometry.index?p.geometry.toNonIndexed():p.geometry;geo.deleteAttribute('uv');byMaterial.get(p.material).push(geo);}return cache[name]=[...byMaterial].map(([material,geometries])=>({material,geometry:mergeGeometries(geometries)}));}if(/^railing_(type2|crossing)/.test(name))return cache[name]=panelParts(name,furnitureMaterials().galvanised);const root=streetKit.getObjectByName(name);if(!root)throw Error('Missing Blender model '+name);root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),out=[];
+ const parts=(name,compact=false)=>{
+  const key=compact?name+'-compact':name;
+  if(cache[key])return cache[key];
+  if(name==='railing_post'){
+   const material=furnitureMaterials().galvanised;
+   const geometries=type2PostParts(material,[],compact).map(({geometry})=>{
+    const flat=geometry.index?geometry.toNonIndexed():geometry;
+    flat.deleteAttribute('uv');flat.clearGroups();
+    if(flat!==geometry)geometry.dispose();
+    return flat;
+   });
+   const geometry=mergeGeometries(geometries);
+   for(const part of geometries)part.dispose();
+   return cache[key]=[{material,geometry}];
+  }
+  if(/^railing_(type2|crossing)/.test(name))return cache[key]=panelParts(name,furnitureMaterials().galvanised,compact);
+  const root=streetKit.getObjectByName(name);if(!root)throw Error('Missing Blender model '+name);root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),out=[];
   root.traverse(n=>{if(!n.isMesh)return;const m=n.material.name;if(/^bin_sticker_/.test(m))stickers[m]??=binSticker(m);if(m==='signal_label')stickers[m]??=signalLabel();if(/^(td_wrap_|cabinet_plate$)/.test(m))stickers[m]??=cabinetArt(m==='td_wrap_back'?'td_wrap_front':m);out.push({geometry:n.geometry.clone().applyMatrix4(inv.clone().multiply(n.matrixWorld)),material:stickers[m]||n.material});});return cache[name]=out;};
  kitLibraries.set(streetKit,parts);return parts;}
 

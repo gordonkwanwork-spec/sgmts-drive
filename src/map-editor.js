@@ -10,9 +10,13 @@ import {MapControls} from 'three/addons/controls/MapControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {STOPS,JUNCTIONS,sample,project as corridorS,DATUM,roadSection} from './alignment.js';
 import {buildEnvironment,renderedGround,sceneryClear,setSceneryScale} from './environment.js';
+import {setCityFootbridges} from './pedestrian-footbridges.js';
 import {PRESETS,FINISHES,FOOTWAYS,CORNER,buildNetwork,frames as netFrames,nearestOn,halfWidth,presetOf,reserveClash,junctions as netJunctions,networkMask} from './street/network.js';
 import {corridorReserve,pointInPolygon,blockCorridor,wandPolygon,polygonArea} from './lots/wand.js';
 import {buildLot,useOf,plotRatio,ZONES,USE_COLOURS,defaultModel,centroid,occupiedBy,nightMaterials as lotNightMaterials} from './lots/massing.js';
+import {cityPlots,dataDigest} from './city/plots-headless.js';
+import {villageFrontageClear,villageRoadLayout} from './lots/village.js';
+import {loadVillageHouses,lightVillageWindows} from './lots/village-houses.js';
 import {HILL,hillMesh,hillOutline} from './street/hills.js';
 import {mergeByMaterial} from './batching.js';
 import {ROADS,ROAD,pose,poseAt,locate,setNetwork,nearest,record} from './street/roads.js';
@@ -336,18 +340,20 @@ for(const st of STOPS){const r=sample(st.s),c=document.createElement('canvas');c
  const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,sizeAttenuation:false}));sp.scale.set(.06,.024,1);sp.position.set(r.x,r.y+30,r.z);sp.renderOrder=1003;scene.add(sp);}
 
 // ---------- Lots layer: wand-trace from the plan, draw, reshape; zoning and the 3D model ----------
-let lotSel=null,lotDrawing=[],lotDrag=null,lotDown=null,lotModelFiles=[],maskKey='',maskCtx=null;
+let lotSel=null,lotDrawing=[],lotDrag=null,lotDown=null,lotModelFiles=[],maskKey='',maskCtx=null,villageHouses;
 const lotOverlay=new T.Group(),lotModels=new T.Group(),lotHandleGroup=new T.Group();lotOverlay.add(lotHandleGroup);scene.add(lotOverlay,lotModels);lotOverlay.visible=false;
 const lotViews=new Map(),lotById=id=>lots.find(l=>l.id===id),hex=c=>'#'+c.toString(16).padStart(6,'0');
 function lotSnapshot(){history.push({kind:'lots',json:JSON.stringify(lots)});if(history.length>150)history.shift();dirtyLots=true;status();}
 // Lot buildings and trees keep off the corridor (sceneryClear) and off drawn streets and paving, as in the game.
-function lotCtx(){const k=JSON.stringify(data.network);if(k!==maskKey){maskKey=k;const drawn=networkMask(data.network,renderedGround);
-  maskCtx={ground:renderedGround,allowed:(x,z,r)=>sceneryClear(x,z,r)&&!drawn.buildingBlocked(x,z,r),allowedLow:(x,z,r)=>sceneryClear(x,z,r,true)&&!drawn.blocked(x,z,r),modelUrl:src=>BASE+'lots/models/'+src};}return maskCtx;}
+function lotCtx(){const k=dataDigest(data.network,lots);if(k!==maskKey){maskKey=k;
+  setCityFootbridges(netJunctions(data.network,renderedGround).footbridges);
+  const plots=cityPlots(data.network,lots),drawn=networkMask(data.network,renderedGround,plots.roads);
+  maskCtx={villageHouses,villageRoads:villageRoadLayout(plots.roads,drawn),villageFrontageClear:villageFrontageClear(plots),ground:renderedGround,allowed:(x,z,r)=>sceneryClear(x,z,r)&&!drawn.buildingBlocked(x,z,r),allowedKept:(x,z,r)=>sceneryClear(x,z,r),allowedLow:(x,z,r)=>sceneryClear(x,z,r,true)&&!drawn.blocked(x,z,r),modelUrl:src=>BASE+'lots/models/'+src};}return maskCtx;}
 const lotY=l=>{const [x,z]=centroid(l.poly);return renderedGround(x,z)+.6;};
 function outlineFor(l,colour){const y=lotY(l),line=new T.Line(new T.BufferGeometry().setFromPoints([...l.poly,l.poly[0]].map(([x,z])=>new T.Vector3(x,y,z))),new T.LineBasicMaterial({color:colour,depthTest:false,transparent:true}));line.renderOrder=1001;
  const fill=new T.Mesh(new T.ShapeGeometry(new T.Shape(l.poly.map(([x,z])=>new T.Vector2(x,-z)))).rotateX(-Math.PI/2).translate(0,y,0),new T.MeshBasicMaterial({color:colour,transparent:true,opacity:.28,depthTest:false,depthWrite:false,side:T.DoubleSide}));
  fill.renderOrder=1000;fill.userData.lotId=l.id;fill.visible=$('showFill').checked;return {line,fill};}
-const disposeTree=o=>o.traverse(n=>n.geometry?.dispose());
+const disposeTree=o=>o.traverse(n=>{if(n.userData.sharedHouseGeometry)n.dispose();else n.geometry?.dispose();});
 const pendingLots=new Map();
 async function refreshLot(l){const old=lotViews.get(l.id);if(old){for(const o of [old.line,old.fill])if(o){lotOverlay.remove(o);disposeTree(o);}if(old.model){lotModels.remove(old.model);disposeTree(old.model);}}
  if(!lotById(l.id)){lotViews.delete(l.id);requestRender();return;}
@@ -535,7 +541,7 @@ addEventListener('keydown',e=>{if(e.target.matches?.('input,select,textarea'))re
  else if(k==='f')focus(byId([...selected][0]));else if(k==='escape'){if(runStart){runStart=null;status();}else select(null);}
  else if(k==='delete'||k==='backspace')deleteSelected();});
 addEventListener('beforeunload',e=>{if(dirty||dirtyLots)e.preventDefault();});
-$('night').onchange=e=>{const on=e.target.checked;environment?.setNight(on);for(const m of [...(environment?.nightMaterials||[]),furnitureMaterials().lamp,...lotNightMaterials()]){m.emissive.copy(m.color);m.emissiveIntensity=on?.8:0;}
+$('night').onchange=e=>{const on=e.target.checked;environment?.setNight(on);lightVillageWindows(villageHouses,on);for(const m of [...(environment?.nightMaterials||[]),furnitureMaterials().lamp,...lotNightMaterials()]){m.emissive.copy(m.color);m.emissiveIntensity=on?.8:0;}
  scene.background.set(on?0x0b1320:0xcfd9df);hemi.intensity=on?.25:1.6;sun.intensity=on?.05:2.2;requestRender();};
 const sceneryGroup=new T.Group();scene.add(sceneryGroup);$('showScenery').onchange=e=>{sceneryGroup.visible=e.target.checked;requestRender();};
 
@@ -580,8 +586,10 @@ let lastDraw=0,lastScenery=0,sceneryKey='';renderer.setAnimationLoop(t=>{control
 
 // ---------- boot ----------
 (async()=>{const json=(url,fallback)=>fetch(BASE+url,{cache:'no-store'}).then(r=>r.ok?r.json():fallback).catch(()=>fallback);
+ const housesDownload=loadVillageHouses(loader,BASE);
  [data,lotDoc]=await Promise.all([json('street/furniture.json',structuredClone(EMPTY)),json('lots/lots.json',{version:1,lots:[]})]);lots=lotDoc.lots||[];
  data.items??=[];data.runs??=[];data.network??={roads:[],areas:[]};data.network.roads??=[];data.network.areas??=[];
  setLayer(['lots','hills'].includes(location.hash.slice(1))?location.hash.slice(1):'streets');loadPlan();
+ villageHouses=await housesDownload;maskKey='';
  await loadModels();rebuild();status('Building lots…');await refreshAllLots();await loadScenery();rebuild();renderSide();
  window.__map={renderer,netClick,finishDraft,snapRoad,setLayer,setView,lookAtPoint,get layer(){return layer;},get draft(){return draft;},get data(){return data;},get lots(){return lots;},get selected(){return selected;},select,selectLot,selectHill,setMode,save,scene,get camera(){return camera;},get controls(){return controls;},rebuild,byId,pose,get environment(){return environment;}};})();

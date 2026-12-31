@@ -1,3 +1,25 @@
+# SGMTS Drive · corridor rebuild (31 December 2026)
+
+A copy of the City version (`sgmts-game-city`) with the city rebuilt around the tram line. HUD, stations, timetable, radio and modes are the City version's. Start it with `Play SGMTS Corridor.command`, port 5241. It serves the built game and rebuilds it (about 20 s) only after a change. For development: `npm run dev`, port 5232.
+
+- **Streets** follow the gazette road plans: `scripts/gazette-roads.mjs`. Crossing positions are in `src/alignment.js` (`JUNCTIONS`, `UNDERPASSES`).
+- **Buildings** stand in their OZP lots along the line and the streets: `src/city/corridor-plots.js`, `src/city/blocks.js`.
+- **Far façades**: beyond the modelled windows, and on the surveyed towers, `src/city/facade-shader.js` draws flats, slabs, AC units and curtains by building type.
+- **Trees** are drawn as in The Bridge, ten species: `src/street/leaf-trees.js`, planted by `src/city/corridor-planting.js` (one avenue species per 150 m, mixed woodland elsewhere). The banyan, bauhinia, flame tree and golden trumpet are ready-made shapes up to 150 m away (`src/street/feature-trees.js`, files in `public/trees/`, made by `scripts/bake-feature-trees.mjs` with TreeGen Studio, MIT licence); phones keep the painted ones.
+- **Start-up**: the menu opens over a film (`scripts/shoot-menu-film.mjs`) while the world is built behind it in slices. `scripts/build-game.mjs` records the slow, fixed results (`src/baked.js`); `?live` ignores them.
+- **Ground between the buildings**: `src/city/ground-plan.js` works out paving that joins up, planters behind the footway and in the forecourts, worn ground and fences; `src/street/ground-cover.js` and the `cover` recipe in `src/street/drive-materials.js` draw it.
+- **Lane changes**: one eased curve, `laneChange` in `src/alignment.js`, for every stop, the road markings and all trams. The dotted line and the solid double line never break.
+- **A9** stands on its own site: `a9Site` in `src/phase2-world.js`.
+- **On trial at A3**: wall relief, light through leaves, grass blades, corner shading in Smooth. `src/look-trial.js`; switches under Graphics.
+- **Vehicle**: the tram from Trackless Tram Explained. `src/kit-tram.js` drives it, `scripts/bake-tram.mjs` converts the CAD kit into `public/assets/tram/`.
+- **Out of sight, out of the game**: `scripts/find-unseen.mjs` lists what no view from the line shows.
+
+After changing streets or lots, run in order: `gazette-roads.mjs`, `city-junction-furniture.mjs`, `build-city-plots-cache.mjs`, `build-city-terrain.mjs`, then `find-unseen.mjs` with the development server running.
+
+Known: `city-markings.test.js` still fails on a paint detail at the D3/D5 roundabout. `junctions`, `lots`, `tips` and `viaduct-lighting` fail in the City version too.
+
+---
+
 # SGMTS Drive
 
 **Drive an articulated electric transit vehicle along the Hung Shui Kiu / Ha Tsuen corridor — seven stations, day and night, in your browser.**
@@ -5,6 +27,8 @@
 ▶️ **[Play it now — no download needed](https://gordonkwanwork-spec.github.io/sgmts-drive/)**
 
 Latest release: rebuilt city streets, city driving and walking, and Tripo people/pets with preset locomotion.
+
+▶️ **[Previous online game — saved 25 November 2026](https://gordonkwanwork-spec.github.io/sgmts-drive/versions/2026-11-25-city/)** · the whole city
 
 ▶️ **[Previous online game — saved 18 November 2026](https://gordonkwanwork-spec.github.io/sgmts-drive/versions/2026-11-18-classic/)**
 
@@ -374,3 +398,43 @@ Blender in background mode with `-P scripts/build_street_assets.py -- --people`.
 The people-only rebuild preserves the kit's scenery and street furniture.
 Run `npm test` and `npm run build` after rebuilding. A local comparison viewer is
 at `/output/npc-rebuild/viewer.html` on the development server.
+
+## Chung Fu scenery in the local City build
+
+The A10 area uses Lands Department sheet 6-NW-2B for terrain, buildings, bridges and imagery. Sheets 2-SW-22D, 6-NW-2D and 6-NW-7B extend that scenery along the Tin Shui Wai drainage channel. Contains 3D spatial data and imagery © Lands Department, HKSAR Government. Rebuild the game tile from the archived `source.glb` with `node scripts/build-chung-fu-tile.js <path-to-source.glb>`. The export opens the concourse truss connection into the existing covered footbridge and a doorway at the south podium.
+
+Build the three adjoining assets with `node scripts/build-tsw-extension.js`. The input ZIPs are archived in `../landsd-pilot/raw/tin-shui-wai-extension/`.
+
+## LandsD 3D comparison
+
+Open `/landsd-review.html` on the City development server. Use the area presets,
+layer toggles and overlap list to compare LandsD with the game's static buildings,
+stations and infrastructure. Select a LandsD object to hide or restore it. Saved
+review decisions stay in the browser and can be exported as JSON. The automatic
+overlaps use plan bounds and game footprints, with height screening where the game
+building model provides heights.
+
+The playable City uses the LandsD Tuen Ma Line viaduct, highway structures and
+Nai Wai Light Rail station and footbridge. Game tracks and the Hung Shui Kiu
+station platforms follow the surveyed Tuen Ma Line deck. The comparison uses
+the same imported structures, animates the Tuen Ma trains, and omits identified
+building conflicts while retaining the LandsD buildings east of the marked
+Light Rail alignment. Orthophotos supplied Nai Wai's track and platform
+footprints and the two at-grade highway connections.
+Rebuild the shared asset with `node scripts/build-landsd-infrastructure.js`.
+
+The raw archives and local review data live in `../landsd-pilot/`. Rebuild the
+review tiles with `node scripts/build-tsw-extension.js --review` and the
+lightweight terrain overview with `node scripts/build-landsd-overview.js`.
+To refresh the game snapshot, open the development game with `?landsdCapture=1`,
+save the resulting `sgmts-city.glb` under `../landsd-pilot/review/`, and run
+`node scripts/compress-landsd-game.js`.
+
+Tin Shui Wai now has a both-banks preset. The viewer uses simplified LandsD
+building envelopes outside the detailed tiles. Red polygons mark possible
+overlaps and can be selected in the 3D view or from above.
+
+The playable San Wai Sewage Treatment Works site uses selected LandsD
+buildings from sheet 6-NW-6B. To regenerate its asset, run
+`node scripts/build-san-wai-landsd.js`. The imported bases are fitted
+to the existing game yard.

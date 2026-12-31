@@ -17,8 +17,8 @@ function bank(x){
 // East and south boundaries traced on the annotated OZP, in station-local metres
 // (longitudinal Z, easternmost X). The south tongue narrows against the cycleway.
 const eastBoundary=[[-405,96],[-402,98],[-372,112],[-322,119],[-290,111],[-256,105],
- [-209,84],[-159,73],[-100,77],[-43,104],[14,119],[56,120],[106,120],[144,124],
- [171,113],[183,102],[194,82],[197,51],[203,30],[219,19],[242,13],[258,3]];
+ [-209,102],[-159,135],[-100,157],[-43,166],[14,162],[56,153],[106,152],[144,143],
+ [171,128],[193,111],[216,85],[225,42],[228,11],[242,13],[258,3]];
 function eastEdge(z){
  let i=0;
  while(i<eastBoundary.length-2&&eastBoundary[i+1][0]<z)i++;
@@ -26,17 +26,18 @@ function eastEdge(z){
  return T.MathUtils.lerp(a,b,T.MathUtils.clamp((z-za)/(zb-za),0,1));
 }
 function westEdge(p){
- if(p.z<zMin||p.z>zMax)return frontage(p.z).x;
+ if(p.z>zMax)return Math.max(frontage(p.z).x,-119+(p.z-zMax)*.48);
+ if(p.z<zMin)return Math.max(frontage(p.z).x,-132);
  // Keep the original plaza and the actual 36 x 220 m station plinth open.
  return Math.abs(p.z)<=110?18:-18;
 }
 export function inSquareExtension(x,z,r=0){
- if(x< -75-r||x>322+r||z< -1090-r||z> -470+r)return false;
+ if(x< -75-r||x>358+r||z< -1090-r||z> -470+r)return false;
  const p=siteCoordinates(x,z);
  if(p.z>258+r||p.z< -405-r||p.x>eastEdge(p.z)+r||p.x<westEdge(p)-r)return false;
  if(p.z>=zMin)return true;
  const west=52+16*Math.max(0,1-Math.abs(z+945)/53);
- return x-west+Math.max(0,z+866)*2>=-r&&z>=bank(x).z-r;
+ return (p.z>-220||x-west+Math.max(0,z+866)*2>=-r)&&z>=bank(x).z-r;
 }
 export function extensionGrade(x,z,ground){
  const p=siteCoordinates(x,z),natural=ground(x,z)+.16;
@@ -61,7 +62,7 @@ export const riversideSquareFloor=(x,z)=>surface(x,z);
 
 export function buildSquareExtension(scene,ground,mask,material,roads){
  const headIds=['city-station-north','city-station-street','city-yick-yuen'];
- const heads=roads.filter(o=>headIds.includes(o.r.id)).map(({r,P,F})=>{
+ const heads=roads.filter(o=>headIds.includes(o.r.id)&&o.r.turningRadius).map(({r,P,F})=>{
   const f=F.at(-1),outer=P.carriageway/2+P.footpath;
   return {x:f.x,z:f.z,radius:r.turningRadius+P.footpath,y:f.y+streetLevel(r,f.d,outer)};
  });
@@ -97,7 +98,7 @@ export function buildSquareExtension(scene,ground,mask,material,roads){
   }
   for(let i=1;i+1<poly.length;i++)indices.push(poly[0].index,poly[i].index,poly[i+1].index);
  }
- const row=z=>Array.from({length:170},(_,i)=>vertex(-205+2*i,z));
+ const row=z=>Array.from({length:187},(_,i)=>vertex(-205+2*i,z));
  // Include the exact ends of the station slab and original paving in the grid.
  const stations=new Set([258,zMax,110,-110,zMin,-405]);
  for(let z=257;z>=-405;z-=2)stations.add(z);

@@ -2,6 +2,7 @@ import {startupModelBuild} from './scripts/startup-model-build.js';
 import { defineConfig } from 'vite';
 import fs from 'fs';
 import path from 'path';
+import {sourceHash} from './scripts/source-hash.mjs';
 
 // Dev-only endpoints for the editors: save the data file, list and upload .glb models.
 // The map editor (editor.html; street.html redirects to it) uses both: /__lots (public/lots/lots.json, public/lots/models) and /__street (public/street/furniture.json incl. drawn streets and hills, public/street/models).
@@ -19,9 +20,27 @@ const editors={name:'editors',configureServer(server){
  endpoints('/__lots','public/lots','lots.json',d=>Array.isArray(d.lots))(server);
  endpoints('/__street','public/street','furniture.json',d=>Array.isArray(d.items)&&Array.isArray(d.runs))(server);}};
 
+const reviewData={name:'landsd-review-data',configureServer:serveReviewData,configurePreviewServer:serveReviewData};
+function serveReviewData(server){
+ const folder=path.resolve('../landsd-pilot/review');
+ server.middlewares.use('/landsd-review-data',(req,res,next)=>{
+  if(req.method!=='GET'&&req.method!=='HEAD')return next();
+  const file=req.url?.split('?')[0].slice(1);
+  if(!/^(?:index\.json|(?:sgmts-city|overview)\.glb|[0-9]-[ns][ew]-[0-9]+[abcd]\.glb)$/.test(file??''))return next();
+  const src=path.join(folder,file);
+  const stat=fs.statSync(src,{throwIfNoEntry:false});
+  if(!stat?.isFile()){res.statusCode=404;res.end('Review asset not ready');return;}
+  res.setHeader('Content-Type',file.endsWith('.json')?'application/json':'model/gltf-binary');
+  res.setHeader('Content-Length',stat.size);
+  if(req.method==='HEAD'){res.end();return;}
+  fs.createReadStream(src).pipe(res);
+ });
+}
+
 // ponytail: relative base so the build works from any path (GitHub Pages project URL, file server, local folder).
-export default defineConfig({
+export default defineConfig(({command}) => ({
   base: './',
-  plugins: [editors,startupModelBuild()],
-  build: { rollupOptions: { input: { main: 'index.html', editor: 'editor.html', comparison: 'comparison.html', street: 'street.html' } } },
-});
+  define: { __SOURCES__: JSON.stringify(command==='build'?sourceHash():'') },
+  plugins: [editors,reviewData,startupModelBuild()],
+  build: { rollupOptions: { input: { main: 'index.html', editor: 'editor.html', comparison: 'comparison.html', street: 'street.html', landsd: 'landsd-review.html' } } },
+}));

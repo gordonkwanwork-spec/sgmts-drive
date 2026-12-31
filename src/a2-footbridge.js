@@ -2,36 +2,40 @@
 // landing levels. All geometry and walkable heights use the same station-local frame.
 import * as T from 'three';
 import {mergeByMaterial} from './batching.js';
-import {datum,rail,pavingY,worldCoordinates,siteCoordinates,galleryY} from './a2-site.js';
+import {datum,rail,pavingY,worldCoordinates,siteCoordinates,galleryY,platformY,westSiteX,westSiteZ} from './a2-site.js';
 
-export const westEnd=-115.8,eastEnd=-16.85,gateZ=-66,roofLevel=13.8;
 const clamp=v=>Math.max(0,Math.min(1,v)),smooth=t=>t*t*(3-2*t);
-export const bridgeLevel=x=>roofLevel+((rail.y+1.15-datum)-roofLevel)*smooth(clamp((x-westEnd)/(eastEnd-westEnd)));
-function spine(x){
- const trough=-58;
- if(x<trough)return -51-46*smooth(clamp((x-westEnd)/(trough-westEnd)));
- return -97+31*smooth(clamp((x-trough)/(eastEnd-trough)));
+export const eastEnd=-16.85,gateZ=-66,roofLevel=13.8;
+const bridgeX=x=>x+westSiteX(0)*clamp((eastEnd-x)/(eastEnd+64.6));
+export const westEnd=bridgeX(-115.8);
+const bridgeZ=(z,x)=>z+westSiteZ(0)*clamp((eastEnd-x)/(eastEnd-westEnd));
+export const bridgeLevel=x=>roofLevel+((platformY(gateZ)-datum)-roofLevel)*smooth(clamp((x-westEnd)/(eastEnd-westEnd)));
+export function bridgeCenterZ(x){
+ const trough=bridgeX(-58);
+ const relative=x<trough?-51-46*smooth(clamp((x-westEnd)/(trough-westEnd))):
+  -97+31*smooth(clamp((x-trough)/(eastEnd-trough)));
+ return bridgeZ(relative,x);
 }
 const swell=(x,from,to)=>x<=from||x>=to?0:Math.sin(Math.PI*(x-from)/(to-from))**2;
 function halfSpan(x){
- const slope=(spine(x+.1)-spine(x-.1))/.2;
- return (3.35+2.8*swell(x,-77,-35))*Math.hypot(1,slope);
+ const slope=(bridgeCenterZ(x+.1)-bridgeCenterZ(x-.1))/.2;
+ return (3.35+2.8*swell(x,bridgeX(-77),bridgeX(-35)))*Math.hypot(1,slope);
 }
-export const southEdge=x=>spine(x)+halfSpan(x);
-const northEdge=x=>spine(x)-halfSpan(x);
+export const southEdge=x=>bridgeCenterZ(x)+halfSpan(x);
+const northEdge=x=>bridgeCenterZ(x)-halfSpan(x);
 
 export const stairs=[
- {x:-109.95,foot:-20.6,width:3.3,grade:galleryY(-109.95,-20.6)-datum},
- {x:-69.7,foot:-39,width:5.0,grade:null}
+ {x:bridgeX(-111.55),foot:westSiteZ(-20.6),width:3.3,grade:galleryY(bridgeX(-111.55),westSiteZ(-20.6))-datum},
+ {x:bridgeX(-69.7),foot:westSiteZ(-39),width:5.0,grade:null}
 ];
 // Through-car lifts open south at street level and north onto the bridge.
 export const lifts=[
- {x:-103.8,name:'Western podium and west SGMTS'},
+ {x:-107.8,name:'Western podium and west SGMTS'},
  {x:-64.6,name:'East SGMTS'},
  {x:-54.4,name:'HSWRL plaza'},
  {x:-22.2,name:'Hung Shui Kiu Station'}
-].map(({x,name},i)=>{
- const edge=southEdge(x),z=Math.max(southEdge(x-1.4),southEdge(x+1.4))+1.58;
+].map(({x:anchor,name},i)=>{
+ const x=bridgeX(anchor),edge=southEdge(x),z=Math.max(southEdge(x-1.4),southEdge(x+1.4))+1.58;
  const base=i===0?galleryY(x,z+3.1):pavingY(x,z+3.1),deck=datum+bridgeLevel(x);
  return {x,z,name,base,deck,street:worldCoordinates(x,z+3.1),bridge:worldCoordinates(x,edge-.95),car:worldCoordinates(x,z)};
 });
@@ -73,11 +77,11 @@ export function bridgeWalkY(x,z,feet){
   const y=datum+stairY(f,x,t);if(Math.abs(feet-y)<.7)return y;
  }
  // Open terrace on the east rim of the western podium.
- if(x>=-146&&x<=-112.7&&z>-58&&z<71&&Math.abs(feet-datum-roofLevel)<.7)return datum+roofLevel;
+ if(x>=westSiteX(-146)&&x<=westSiteX(-112.7)&&z>westSiteZ(-58)&&z<westSiteZ(71)&&Math.abs(feet-datum-roofLevel)<.7)return datum+roofLevel;
  return null;
 }
 
-const roofStart=-120.6,roofEnd=-16.25;
+const roofStart=bridgeX(-120.6),roofEnd=-16.25;
 export const stairEave=.45;
 const roofRadius=x=>halfSpan(x)+.70;
 function deckRoofY(x,u){
@@ -88,15 +92,15 @@ function stairRoofY(f,x,z){
  const base=f.grade??(pavingY(f.x,f.foot)-datum),t=clamp((z-f.foot)/(southEdge(x)-f.foot));
  return base+(bridgeLevel(x)-base)*t+3.1+.24*(1-Math.abs(x-f.x)/(f.width/2+stairEave));
 }
-const pierStations=[-111.8,-103.2,-72,-53,-37,-22];
-const girderDepth=x=>.66+.87*swell(x,-111,-63);
+export const pierStations=[-111.8,-107.2,-72,-53,-37,-22].map(bridgeX);
+const girderDepth=x=>.66+.87*swell(x,bridgeX(-111),bridgeX(-63));
 
 // The weather particles occupy a moving volume. Clip individual streaks under the
 // shelter in station coordinates so rain is still visible beyond either eave.
 function rainRoofHeight(x,z){
  let y=0;
  if(x>=roofStart&&x<=roofEnd){
-  const u=(z-spine(x))/roofRadius(x);if(Math.abs(u)<=1)y=deckRoofY(x,u);
+  const u=(z-bridgeCenterZ(x))/roofRadius(x);if(Math.abs(u)<=1)y=deckRoofY(x,u);
  }
  for(const f of stairs)if(Math.abs(x-f.x)<=f.width/2+stairEave&&z>=southEdge(x)-.8&&z<=f.foot+1.1)y=Math.max(y,stairRoofY(f,x,z));
  for(const l of lifts){
@@ -107,19 +111,24 @@ function rainRoofHeight(x,z){
  return y;
 }
 export function shelterBridgeRain(material){
- const x0=-123,z0=-110,w=440,h=380,cell=.25,scale=32;
+ const x0=Math.floor(roofStart)-3,z0=-110,cell=.25,scale=32,w=Math.ceil((roofEnd-x0+3)/cell),h=380;
  const data=new Uint8Array(w*h);
  for(let j=0;j<h;j++)for(let i=0;i<w;i++)
   data[j*w+i]=Math.round(rainRoofHeight(x0+(i+.5)*cell,z0+(j+.5)*cell)*255/scale);
  const mask=new T.DataTexture(data,w,h,T.RedFormat);mask.needsUpdate=true;
- material.onBeforeCompile=shader=>{
+ const original=material.onBeforeCompile;
+ material.onBeforeCompile=function(shader,renderer){
+  original.call(this,shader,renderer);
   shader.uniforms.a2Shelter={value:mask};
   shader.uniforms.a2ToLocal={value:new T.Matrix4().makeRotationY(rail.heading).setPosition(rail.x,datum,rail.z).invert()};
   shader.vertexShader='uniform mat4 a2ToLocal; varying vec3 vA2Rain;\n'+shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\n vA2Rain=(a2ToLocal*modelMatrix*vec4(transformed,1.)).xyz;');
   shader.fragmentShader='uniform sampler2D a2Shelter; varying vec3 vA2Rain;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',
-   `#include <clipping_planes_fragment>\n float cover=texture2D(a2Shelter,(vA2Rain.xz-vec2(${x0}.,${z0}.))/vec2(${w*cell}.,${h*cell}.)).r;
-    if(cover>0. && vA2Rain.y<cover*${scale}.) discard;`);
+   `#include <clipping_planes_fragment>\n vec2 a2UV=(vA2Rain.xz-vec2(${x0}.,${z0}.))/vec2(${(w*cell).toFixed(2)},${(h*cell).toFixed(2)});
+    if(all(greaterThanEqual(a2UV,vec2(0.)))&&all(lessThan(a2UV,vec2(1.)))){
+     float cover=texture2D(a2Shelter,a2UV).r;
+     if(cover>0. && vA2Rain.y<cover*${scale}.) discard;
+    }`);
  };
 }
 export function buildIconicBridge(parent,light){
@@ -162,7 +171,7 @@ export function buildIconicBridge(parent,light){
   strip(mat,from,to,x=>{const z=edge(x),y=bridgeLevel(x);return [[x,y+upper,z-width/2],[x,y+upper,z+width/2],[x,y+lower,z+width/2],[x,y+lower,z-width/2]];});
  }
  for(const side of [-1,1]){
-  const outer=side>0?southEdge:northEdge,inner=spine;
+  const outer=side>0?southEdge:northEdge,inner=bridgeCenterZ;
   strip(coat,westEnd,eastEnd,x=>{const z=outer(x),y=bridgeLevel(x);return [[x,y,inner(x)],[x,y,z],[x,y-.34,z],[x,y-1.02,z-side*.95],[x,y-.76,inner(x)]];});
   // Independent paving normals keep the broad deck level under the low evening sun.
   const top=[],uv=[],idx=[];
@@ -187,7 +196,7 @@ export function buildIconicBridge(parent,light){
  parts=roof;
  const fractions=[-1,-.62,-.16,.16,.62,1];
  function roofPoint(x,u){
-  const z=spine(x)+u*roofRadius(x);
+  const z=bridgeCenterZ(x)+u*roofRadius(x);
   return v(x,deckRoofY(x,u),z);
  }
  for(let j=1;j<fractions.length;j++){
@@ -205,10 +214,10 @@ export function buildIconicBridge(parent,light){
   for(let i=1;i<rib.length;i++)strut(copper,rib[i-1],rib[i],.032);
  }
  // Portal frames sit beside the balustrades. Leave the mouths of each stair and lift clear.
- for(const x of [-114,-101,-93,-85,-77,-60,-49,-40,-31,-19]){
+ for(const x of [-114,-101,-93,-85,-77,-60,-49,-40,-31,-19].map(bridgeX)){
   const left=northEdge(x)+.18,right=southEdge(x)-.18;
   for(const z of [left,right]){
-   const u=(z-spine(x))/roofRadius(x),head=v(x,deckRoofY(x,u)-.19,z);
+   const u=(z-bridgeCenterZ(x))/roofRadius(x),head=v(x,deckRoofY(x,u)-.19,z);
    strut(dark,v(x,bridgeLevel(x),z),head,.105);
    strut(dark,head,roofPoint(x,0).add(v(0,-.22,0)),.095);
   }
@@ -333,7 +342,7 @@ export function buildIconicBridge(parent,light){
  }
  // Continuous box girders span the SGMTS carriageway and cycle track between the two abutment piers.
  parts=structure;
- const girderLine=(x,side)=>spine(x)+side*halfSpan(x)*.64;
+ const girderLine=(x,side)=>bridgeCenterZ(x)+side*halfSpan(x)*.64;
  for(const side of [-1,1]){
   strip(girder,westEnd,eastEnd,x=>{
    const z=girderLine(x,side),y=bridgeLevel(x)-.4,depth=girderDepth(x);
@@ -341,7 +350,7 @@ export function buildIconicBridge(parent,light){
   });
  }
  for(const x of pierStations){
-  const z=spine(x),ground=(galleryY(x,z)??pavingY(x,z))-datum;
+  const z=bridgeCenterZ(x),ground=(galleryY(x,z)??pavingY(x,z))-datum;
   const bearingY=bridgeLevel(x)-.4-girderDepth(x),head=bearingY-.52;
   box(pierMat,x,ground+.14,z,2.05,.48,2.65);
   box(pierMat,x,(ground+head)/2,z,1.45,head-ground,1.65);
@@ -353,7 +362,7 @@ export function buildIconicBridge(parent,light){
   box(pierMat,x,bearingY-.37,z,1.18,.52,1.28*halfSpan(x)+1.0);
  }
  parts=group;
- for(const x of [-111,-92,-75,-62,-48,-33,-21])light(group,x,bridgeLevel(x)+.92,northEdge(x)+.6);
+ for(const x of [-111,-92,-75,-62,-48,-33,-21].map(bridgeX))light(group,x,bridgeLevel(x)+.92,northEdge(x)+.6);
  mergeByMaterial(roof);mergeByMaterial(structure);
  mergeByMaterial(group,{stop:/^A2 bridge /,skip:m=>m.name.startsWith('Lift ')});
  const setNight=on=>{

@@ -1,5 +1,4 @@
-import {RIDE_SEATS,FLOOR_Y} from './passenger.js';
-import {DOOR_Z} from './tram-interior.js';
+import {RIDE_SEATS,FLOOR_Y,DOORWAYS} from './passenger.js';
 
 // On-board passengers for the one vehicle being ridden (or the nearest one): a fixed pool parented to the
 // sections, so they move, brake and articulate with the body. At each stop some walk out through the
@@ -7,7 +6,7 @@ import {DOOR_Z} from './tram-interior.js';
 // ponytail: one furnished vehicle at a time; other vehicles keep their seats empty.
 const NAMES=['section_front','section_mid','section_rear'],SIT=.5,WALK=1.1;
 // Standing places: by the doorway poles and along the aisle, facing across or along the car.
-const STANDING=[0,1,2].flatMap(si=>DOOR_Z.flatMap(z=>[{si,x:.32,z:z+.42,yaw:Math.PI/2},{si,x:-.3,z:z-.4,yaw:-Math.PI/2},{si,x:.2,z:z+1.1,yaw:0}]));
+const STANDING=[0,1,2].flatMap(si=>DOORWAYS[si].flatMap(z=>[{si,x:.32,z:z+.42,yaw:Math.PI/2},{si,x:-.3,z:z-.4,yaw:-Math.PI/2},{si,x:.2,z:z+1.1,yaw:0}]));
 
 export function createRiders({make,pose,count=12}){
  const pool=Array.from({length:count},(_,i)=>({group:make(i),state:'off'}));
@@ -21,7 +20,7 @@ export function createRiders({make,pose,count=12}){
  function stand(r,spot){Object.assign(r,{state:'standing',seat:null,si:spot.si,x:spot.x,z:spot.z,y:FLOOR_Y,yaw:spot.yaw,path:null});r.group.userData.action={};show(r);}
  const freeSeat=avoid=>{const used=busy();if(avoid!=null)used.add(avoid);const free=RIDE_SEATS.map((_,i)=>i).filter(i=>!used.has(i));return free.length?free[Math.floor(rand()*free.length)]:null;};
  const freeSpot=()=>{const free=STANDING.filter(p=>!pool.some(r=>(r.state==='standing'||r.spot===p)&&r.si===p.si&&r.z===p.z));return free[Math.floor(rand()*free.length)];};
- const door=z=>DOOR_Z.reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a);
+ const door=(z,si)=>DOORWAYS[si].reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a);
 
  // Switch vehicle: clear the old one and seat a new load (stable per vehicle).
  function focus(t,avoid){if(t===tram)return;pool.forEach(off);tram=t;dwelling=false;if(!t)return;seed=(t.homeDir===1?7:13)+Math.round(t.s)%97;
@@ -39,13 +38,13 @@ export function createRiders({make,pose,count=12}){
   if(open&&!dwelling){dwelling=true;clock=0;
    // Alighting: one to three seated riders head for the nearest platform-side doorway in their section.
    const seated=pool.filter(r=>r.state==='seated').sort(()=>rand()-.5).slice(0,1+Math.floor(rand()*3));
-   for(const r of seated){const z=door(r.z);r.group.userData.action={};Object.assign(r,{state:'alighting',seat:null,y:FLOOR_Y,path:[{x:0,z:r.z},{x:0,z},{x:side*1.35,z},{x:side*3.2,z:z+(rand()-.5)}],done:off});r.x*=.5;}
-   const standing=pool.find(r=>r.state==='standing');if(standing&&rand()<.5){const z=door(standing.z);Object.assign(standing,{state:'alighting',path:[{x:0,z},{x:side*1.35,z},{x:side*3.2,z}],done:off});}
+   for(const r of seated){const z=door(r.z,r.si);r.group.userData.action={};Object.assign(r,{state:'alighting',seat:null,y:FLOOR_Y,path:[{x:0,z:r.z},{x:0,z},{x:side*1.35,z},{x:side*3.2,z:z+(rand()-.5)}],done:off});r.x*=.5;}
+   const standing=pool.find(r=>r.state==='standing');if(standing&&rand()<.5){const z=door(standing.z,standing.si);Object.assign(standing,{state:'alighting',path:[{x:0,z},{x:side*1.35,z},{x:side*3.2,z}],done:off});}
   }
   if(open){clock+=dt;
    // Boarding starts once the doorway has cleared, at most one newcomer per second.
    if(clock>2.2&&clock<7&&!pool.some(r=>r.state==='alighting')&&!pool.some(r=>r.state==='boarding'&&r.clock>clock-1)&&rand()<dt*2){const r=pool.find(p=>p.state==='off');
-    if(r){const i=rand()<.3?null:freeSeat(avoid),spot=i===null?freeSpot():null;if(i!==null||spot){const q=i===null?spot:RIDE_SEATS[i],si=i===null?spot.si:q.section,z=door(q.z);
+    if(r){const i=rand()<.3?null:freeSeat(avoid),spot=i===null?freeSpot():null;if(i!==null||spot){const q=i===null?spot:RIDE_SEATS[i],si=i===null?spot.si:q.section,z=door(q.z,si);
      Object.assign(r,{state:'boarding',clock,seat:i,si,x:side*3.2,z:z+(rand()-.5)*.8,y:FLOOR_Y,yaw:0,path:[{x:side*1.35,z},{x:0,z},{x:0,z:q.z},{x:(i===null?q.x:q.x*.6),z:q.z}],done:p=>i===null?stand(p,spot):sit(p,i)});r.group.userData.action={};show(r);}}}
   }
   if(!open&&dwelling){dwelling=false;// doors closing: anyone still in the doorway finishes their move at once

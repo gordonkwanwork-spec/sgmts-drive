@@ -9,14 +9,14 @@ import {restrictionSign} from '../city/signs.js';
 import * as T from 'three';
 import {railingBuilder} from './furniture.js';
 import {presetOf,frameAt} from './network.js';
-import {hydrant,treePit,busStop,busStopMarks} from './sandbox/amenities.js';
+import {hydrant,treePit,busStop,busStopMarks,taxiStand} from './sandbox/amenities.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {project} from '../alignment.js';
 import {nearServiceRoad,CV_ROAD_WIDTH} from '../depot.js';
 const onServiceRoad=(x,z,pad=1.5)=>nearServiceRoad(x,z,CV_ROAD_WIDTH/2+pad)!=null;
 const hash=s=>{let h=2166136261;for(const ch of s)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;return h/4294967296;};
 // districtAt(x, z) → 'res' | 'com' | 'ind' (the OZP use of the plots behind the kerb); plantTree({x,y,z}, u, chunk) plants a street tree.
-export function cityDetails(networkGroup,{batch,kitParts,fences,lampPositions,mats,districtAt=()=>'res',plantTree=null,treeAllowed=()=>true}){
+export function cityDetails(networkGroup,{batch,kitParts,fences,lampPositions,mats,districtAt=()=>'res',plantTree=null,treeAllowed=()=>true,streetClearance=()=>Infinity}){
  const {railRun,kit}=railingBuilder({batch,kitParts,fences}),ONE=new T.Vector3(1,1,1),chunk=(x,z)=>Math.floor(project(x,z)/240);
  const offset=(edge,t,d=.28)=>{const p=edge.point(t);return new T.Vector3(p.x+p.nx*d,p.y+Math.max(0,d-.125)*.025,p.z+p.nz*d);};
  const place=(name,list,P,yaw)=>list.forEach((q,i)=>batch(name+'-'+i,q.geometry,q.material,P,ONE,new T.Euler(0,yaw,0),chunk(P.x,P.z)));
@@ -50,6 +50,12 @@ export function cityDetails(networkGroup,{batch,kitParts,fences,lampPositions,ma
  for(const {edge:e,t,p,kind,half} of networkGroup.userData.busStops||[]){
   e.items.push({t,r:half+.5,kind:'shelter'});place('city-bus-stop-'+kind,busStop(kind),new T.Vector3(p.x,p.y,p.z),kerbYaw(p));drape(busStopMarks(-1,kind),new T.Vector3(p.x,p.y,p.z),kerbYaw(p));
   lampPositions.push({s:project(p.x,p.z),x:p.x+p.nx*1.0,y:p.y+2.42,z:p.z+p.nz*1.0,kind:'shelter',height:2.42,axis:{tx:-p.nz,tz:p.nx,lx:p.nx,lz:p.nz}});shelters++;}
+ for(const {edge,t,p,half} of networkGroup.userData.taxiStops||[]){
+  edge.items.push({t,r:half+.5,kind:'shelter'});
+  const position=new T.Vector3(p.x,p.y,p.z),yaw=kerbYaw(p);
+  place('city-taxi-stand',taxiStand(),position,yaw);
+  drape(busStopMarks(-1,'taxi'),position,yaw);
+ }
  for(const [material,list] of draped){const m=new T.Mesh(mergeGeometries(list),material);m.name='city-bus-stop-marking';m.receiveShadow=true;networkGroup.add(m);}// traffic in the kerb lane runs along local −X
 
  // Stitch straight edges and swept returns before laying out bays, so rounded
@@ -80,6 +86,9 @@ export function cityDetails(networkGroup,{batch,kitParts,fences,lampPositions,ma
  const lampColumn=new T.CylinderGeometry(.07,.09,1,8);
  const lampArm=new T.BoxGeometry(.07,.07,1.4),lampHead=new T.BoxGeometry(.38,.1,.8);
  function streetLamp(P,p,height){
+  const ceiling=Math.min(streetClearance(P.x,P.z,P.y),streetClearance(P.x-p.nx*1.4,P.z-p.nz*1.4,P.y));
+  height=Math.min(height,ceiling-.55);
+  if(height<3.5)return false;
   const rotation=new T.Euler(0,kerbYaw(p),0),ch=chunk(P.x,P.z);
   const put=(name,geo,mat,pos,scale)=>batch(name,geo,mat,pos,scale,rotation,ch);
   put('city-light-column',lampColumn,mats.galvanised,P.clone().add(new T.Vector3(0,height/2,0)),new T.Vector3(1,height,1));
@@ -88,6 +97,7 @@ export function cityDetails(networkGroup,{batch,kitParts,fences,lampPositions,ma
   put('city-light-head',lampHead,mats.lamp,head,ONE);
   lampPositions.push({s:project(P.x,P.z),x:P.x-p.nx*2.5,y:head.y,z:P.z-p.nz*2.5,kind:'city',height,axis:{tx:-p.nz,tz:p.nx,lx:p.nx,lz:p.nz}});
   lamps++;
+  return true;
  }
  // Illuminate the ring from its island rim, and each turning bulb from the footway.
  for(const island of networkGroup.userData.roundabouts||[]){
@@ -110,7 +120,7 @@ export function cityDetails(networkGroup,{batch,kitParts,fences,lampPositions,ma
    // One lamp row for two lanes; stagger the second row on wider roads.
    if((edge.side===-1&&(edge.road.carriageway||7.3)<12)||hidesMap(P,.12))continue;
    const height=(edge.road.carriageway||7.3)>=12?10:8;
-   streetLamp(P,p,height);edge.lamps.push(t);
+   if(streetLamp(P,p,height))edge.lamps.push(t);
   }
   for(let t=8;t<length-5;t+=25){if(edge.items.some(i=>i.kind==='shelter'&&Math.abs(i.t-t)<i.r)||(edge.crossings||[]).some(c=>Math.abs(c-t)<4))continue;const p=edge.point(t),P=new T.Vector3(p.x,p.base+.005,p.z);
    kit('gully_grating',P,Math.atan2(p.nz,-p.nx),ONE,chunk(P.x,P.z));gullies++;}

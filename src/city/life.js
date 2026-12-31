@@ -4,7 +4,7 @@ import {bayDepth} from '../street/bus-layby.js';
 //   laneGraph(net, crossings)  lanes along every street between junctions, and a connector for every turn at every junction
 //   createTraffic(graph, opts) cars that follow it: queue, give way, hold at signals, U-turn at turning heads, leave at the map edge
 // Pure (no three.js): the game draws the cars, src/checks/city-life.test.js drives them headless.
-import {circulatingLanes,frameAt,roundaboutLaneShift,streetLevel} from '../street/network.js';
+import {circulatingLanes,lanesOf,frameAt,roundaboutLaneShift,streetLevel} from '../street/network.js';
 
 const LANE=3.65,CLEAR=7;// lane width at corridor crossings; lanes stop this far short of a junction's kerb line
 const SPEED={distributor:13.9,local:11,service:8,ring:7,turn:5.5,cross:11};// m/s (50 km/h on distributors)
@@ -15,7 +15,7 @@ const SPEED={distributor:13.9,local:11,service:8,ring:7,turn:5.5,cross:11};// m/
 // {id,kind:'lane'|'turn'|'cross'|'uturn',pts:[{x,y,z,s}],len,vmax,next:[piece],node,rule,road,exit:boolean}.
 export function laneGraph(net,crossings=[]){const pieces=[],sources=[],nodes=[];
  const piece=(o)=>{let s=0;o.pts.forEach((p,i)=>{if(i)s+=Math.hypot(p.x-o.pts[i-1].x,p.z-o.pts[i-1].z);p.s=s;});const q={id:pieces.length,next:[],len:Math.max(.01,s),...o};pieces.push(q);return q;};
- const lanesOf=P=>P.carriageway>12?2:1,offset=(P,k,loop)=>loop?P.carriageway*((k+.5)/circulatingLanes(P)-.5):P.median/2+(P.carriageway/2-P.median/2)/lanesOf(P)*(k+.5);
+ const offset=(P,k,loop)=>loop?P.carriageway*((k+.5)/circulatingLanes(P)-.5):P.median/2+(P.carriageway/2-P.median/2)/lanesOf(P)*(k+.5);
  const at=(o,d,lat)=>{
   const f=frameAt(o.F,d),l=lat+Math.sign(lat)*roundaboutLaneShift(o,d);
   // The flared lane continues over the flat junction asphalt beyond the usual kerb position.
@@ -26,16 +26,42 @@ export function laneGraph(net,crossings=[]){const pieces=[],sources=[],nodes=[];
  // headings meet). On a multi-lane approach, left turns leave from the kerb lane into the kerb lane and right turns from the
  // lane by the centre line into its opposite number, so two turns never cross or merge; straight on, lane k keeps lane k.
  const turn=(a,outs,extra)=>{const p0=a.pts.at(-1),p1=a.pts.at(-2)||p0,t0=[p0.x-p1.x,p0.z-p1.z],h=b=>{const q0=b.pts[0],q1=b.pts[1]||q0;return [q1.x-q0.x,q1.z-q0.z];};
-  const t=h(outs[0]),side=t0[0]*t[1]-t0[1]*t[0],cos=(t0[0]*t[0]+t0[1]*t[1])/(Math.hypot(...t0)*Math.hypot(...t)||1),dir=(a.road===outs[0].road&&a.road.r.loop)||cos>.9?'straight':side<0?'left':'right';// z south: side < 0 turns left
+  const t=h(outs[0]),side=t0[0]*t[1]-t0[1]*t[0],cos=(t0[0]*t[0]+t0[1]*t[1])/(Math.hypot(...t0)*Math.hypot(...t)||1),dir=extra.through||(a.road===outs[0].road&&a.road.r.loop)||cos>.9?'straight':side<0?'left':'right';// z south: side < 0 turns left
   const nA=lanesOf(a.road.P);if(extra.node.kind!=='ring'&&!extra.force&&dir!=='straight'&&nA>1&&a.k!==(dir==='left'?nA-1:0))return null;
   const b=extra.to!=null?outs[extra.to]:extra.node.kind==='ring'||dir==='straight'||nA===1?outs[Math.min(a.k,outs.length-1)]:dir==='left'?outs.at(-1):outs[0],q0=b.pts[0],t1=h(b),det=t0[0]*t1[1]-t0[1]*t1[0];
   let c=[(p0.x+q0.x)/2,(p0.z+q0.z)/2];if(Math.abs(det)>1e-3*Math.hypot(...t0)*Math.hypot(...t1)){const k=((q0.x-p0.x)*t1[1]-(q0.z-p0.z)*t1[0])/det;if(k>0&&k<60/Math.hypot(...t0))c=[p0.x+t0[0]*k,p0.z+t0[1]*k];}
-  const n=Math.max(4,Math.ceil(Math.hypot(q0.x-p0.x,q0.z-p0.z)/2)),pts=[];for(let i=0;i<=n;i++){const u=i/n,w=1-u;pts.push({x:w*w*p0.x+2*w*u*c[0]+u*u*q0.x,y:p0.y+(q0.y-p0.y)*u,z:w*w*p0.z+2*w*u*c[1]+u*u*q0.z});}
+  const distance=Math.hypot(q0.x-p0.x,q0.z-p0.z),n=Math.max(4,Math.ceil(distance/2)),pts=[];
   if(a.road===b.road&&a.road.r.loop){
    // A connector spanning a wide mouth follows its circulating lane, including across the ring seam.
    const {ox,oz}=a.road.ring,start=Math.atan2(p0.z-oz,p0.x-ox),end=Math.atan2(q0.z-oz,q0.x-ox);
    const arc=(end-start+2*Math.PI)%(2*Math.PI),r0=Math.hypot(p0.x-ox,p0.z-oz),r1=Math.hypot(q0.x-ox,q0.z-oz);
-   pts.forEach((p,i)=>{const u=i/n,rad=r0+(r1-r0)*u;p.x=ox+Math.cos(start+arc*u)*rad;p.z=oz+Math.sin(start+arc*u)*rad;});
+   for(let i=0;i<=n;i++){
+    const u=i/n,rad=r0+(r1-r0)*u,angle=start+arc*u;
+    pts.push({x:ox+Math.cos(angle)*rad,y:p0.y+(q0.y-p0.y)*u,z:oz+Math.sin(angle)*rad});
+   }
+  }else if(extra.node.kind==='ring'&&a.k===0&&(a.road.flares||b.road.flares)){
+   // Hold the arm heading longer so a bus's rear clears the raised divider as it turns.
+   const count=Math.max(4,Math.ceil(distance/.65));
+   const aHandle=distance*(a.road.r.loop?.25:.8)/Math.hypot(...t0);
+   const bHandle=distance*(b.road.r.loop?.25:.8)/Math.hypot(...t1);
+   for(let i=0;i<=count;i++){
+    const u=i/count,w=1-u;
+    const x=w**3*p0.x+3*w*w*u*(p0.x+t0[0]*aHandle)+3*w*u*u*(q0.x-t1[0]*bHandle)+u**3*q0.x;
+    const z=w**3*p0.z+3*w*w*u*(p0.z+t0[1]*aHandle)+3*w*u*u*(q0.z-t1[1]*bHandle)+u**3*q0.z;
+    pts.push({x,y:p0.y+(q0.y-p0.y)*u,z});
+   }
+  }else if(dir==='left'&&b.k===lanesOf(b.road.P)-1){
+   // A quadratic aimed at the tangent intersection clips the inside kerb on
+   // skewed turns. Longer cubic handles keep the tyre track out on asphalt.
+   const count=Math.max(n,Math.ceil(distance/.8)),handle=a.road.r.loop?.96:.84;
+   for(let i=0;i<=count;i++){
+    const u=i/count,w=1-u;
+    const curve=(p,q,k)=>p*w**3+3*w*u*(w*(p+handle*(k-p))+u*(q+handle*(k-q)))+q*u**3;
+    pts.push({x:curve(p0.x,q0.x,c[0]),z:curve(p0.z,q0.z,c[1]),y:p0.y+(q0.y-p0.y)*u});
+   }
+  }else for(let i=0;i<=n;i++){
+   const u=i/n,w=1-u;
+   pts.push({x:w*w*p0.x+2*w*u*c[0]+u*u*q0.x,y:p0.y+(q0.y-p0.y)*u,z:w*w*p0.z+2*w*u*c[1]+u*u*q0.z});
   }
   const {force,to,...rest}=extra,q=piece({kind:'turn',pts,from:a,vmax:dir==='straight'?Math.min(a.vmax,b.vmax):SPEED.turn,dir,...rest});q.next=[b];a.next.push(q);return q;};
  // 1. Nodes along each road: its two ends and every junction where another road joins it.
@@ -85,7 +111,7 @@ export function laneGraph(net,crossings=[]){const pieces=[],sources=[],nodes=[];
     for(const j of n.arms){const out=armLanes(j,false);if(out.length)fan(node,a,out,{node,rule:'major',approach:'major'});}}
    for(const [i,j] of n.arms.entries())for(const a of armLanes(j,true)){const approach=node.signal?'arm'+i:'minor';// at signals each side road has its own stage
     for(const dir of o.r.loop?[1]:[1,-1]){const out=hostOut.filter(b=>b.dir===dir);if(out.length)fan(node,a,out,{node,rule:'minor',approach});}
-    for(const j2 of n.arms)if(j2!==j){const out=armLanes(j2,false);if(out.length)fan(node,a,out,{node,rule:'minor',approach});}}
+    for(const j2 of n.arms)if(j2!==j){const out=armLanes(j2,false);if(out.length)fan(node,a,out,{node,rule:'minor',approach,through:true});}}
    // a side-road lane that the lane rule left with no movement (two lanes ending on a one-lane road) may still turn
    for(const [i,j] of n.arms.entries())for(const a of armLanes(j,true))if(!a.next.length)for(const dir of o.r.loop?[1]:[1,-1]){const out=hostOut.filter(b=>b.dir===dir);if(out.length)fan(node,a,out,({node,rule:'minor',approach:node.signal?'arm'+i:'minor',force:true}));}
    // a right turn off the major road crosses the oncoming lanes: it gives way to them
@@ -265,7 +291,8 @@ export function createTraffic(graph,{count=40,seed=7,signal=()=>true,fleet=[{len
    const coming=(list,reach)=>cars.some(o=>{if(o===c||!o.piece)return false;const rest=o.piece.len-o.s,via=o.next?.next.length===1?o.next.next[0]:null;
     const d=list.includes(o.piece)?rest:list.includes(o.next)?rest+o.next.len:list.includes(via)?rest+o.next.len+via.len:1e9;if(d>=1e9)return false;
     const vv=Math.min(o.piece.kind==='uturn'?o.piece.vmax:13.9,Math.sqrt(o.v*o.v+3.8*d));return d<Math.max(reach,vv*6.5)&&(o.v>1||d<6&&o.wait<2);});
-   if(m.rule==='major')return true;
+   // Yield only to a movement already committed to the priority junction.
+   if(m.rule==='major')return n.kind!=='priority'||!busy;
   return !busy&&!coming(n.major,30);}
  const lastGreen=new Map();
  function step(dt,env={}){clock+=dt;const blockers=env.blockers||[],on=new Map();
@@ -325,7 +352,7 @@ export function createTraffic(graph,{count=40,seed=7,signal=()=>true,fleet=[{len
    const vmax=Math.min(p.vmax,c.next&&c.next.kind!=='lane'&&rest<25?Math.max(c.next.vmax,Math.sqrt(Math.max(0,2*1.8*rest)+c.next.vmax**2)):99),target=gap<=.2?0:Math.min(vmax,Math.sqrt(2*2.6*Math.max(0,gap-.2)));
    c.v=target>c.v?Math.min(target,c.v+ACCELERATION*dt):Math.max(target,c.v-4.5*dt);c.wait=c.v<.3&&!held?c.wait+dt:0;c.held=held;
    let s=c.s+c.v*dt;
-   if(held&&c.next?.conflicts){
+   if(held&&(c.next?.conflicts||p.kind==='lane'&&c.next?.node?.kind==='priority')){
     // A gap can close as another vehicle chooses its exit. Keep even a long
     // vehicle's front behind the line while it is still yielding.
     const stop=Math.max(c.s,p.len-c.length/2-STOP_MARGIN);

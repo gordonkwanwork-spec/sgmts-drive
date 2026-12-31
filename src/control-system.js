@@ -52,7 +52,7 @@ export function tramCommand(tram,command,value,stops){
  }
  if(command==='hold'){tram.control.hold=!tram.control.hold;return tram.control.hold?'Hold requested; braking to a stop. A tram already in a junction clears it first.':'Hold released; normal movement authority applies.';}
  if(command==='destination'){
-  if(!['through','A1','A7'].includes(value))return 'Invalid destination.';
+  if(!['through',stops[0]?.id,stops.at(-1)?.id].includes(value))return 'Invalid destination.';
   if(tram.control.terminated)tram.stopIndex+=tram.dir;tram.control.destination=value;tram.control.terminated=false;return value==='through'?'Through service restored.':`Terminate at ${value}; direction changes only at the existing terminal facilities.`;
  }
  if(command==='skip'){

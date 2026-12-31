@@ -1,6 +1,6 @@
 // Hong Kong Road Users' Code, chapter 5, "Where Not to Stop". The periods below
 // are design choices for this city. A zone runs along one uninterrupted kerb.
-import {BAY_HALF} from './bus-layby.js';
+import {BAY_HALF,kerbBay} from './bus-layby.js';
 const SHELTER_HALF=7.2;
 
 const timedStreets = new Set([
@@ -22,10 +22,10 @@ export function planBusStops(edges,wide,hidesMap) {
  const stops=[];
  // Authored bays have first claim on their berth, including both tapered approaches.
  for(const edge of edges){
-  const bay=edge.road.busLayby;
+  const bay=kerbBay(edge.road,edge.side);
   if(edge.kind!=='edge'||!bay||bay.side!==edge.side)continue;
   const t=bay.at-edge.from;
-  if(t>=BAY_HALF && t<=edge.length-BAY_HALF)stops.push({edge,t,p:edge.point(t),kind:'layby',half:BAY_HALF});
+  if(t>=BAY_HALF && t<=edge.length-BAY_HALF)stops.push({edge,t,p:edge.point(t),kind:bay===edge.road.taxiLayby?'taxi':'layby',half:BAY_HALF});
  }
  for (const e of edges.filter(e=>e.kind==='edge' && wide(e) && e.length>=120).sort((a,b)=>b.length-a.length)) {
   if(stops.some(s=>s.edge===e))continue;
@@ -51,7 +51,7 @@ function kerbSign(edge,t,role,period) {
 export function planKerbZones(edges,stops,controls,hidesMap) {
  const zones=[];
  for (const e of edges) {
-  if (e.road.turningRadius) continue;
+  if (e.road.turningRadius && !e.ringAtLo && !e.ringAtHi) continue;
   if (e.road.loop) {
    const signs=[];
    if (e.kind==='edge' && e.length>=15) signs.push(kerbSign(e,e.length/2,'repeater','24h'));
@@ -64,12 +64,16 @@ export function planKerbZones(edges,stops,controls,hidesMap) {
   // Protect local junction approaches and crossings around the clock. On quiet
   // residential frontages between them, the ordinary street parking rules apply.
   const near=[...e.road.junctionDistances,...e.road.crossings].map(d=>d-e.from);
-  const limits=[3,e.length-3];
+  // A road with a turning head at its far end still shares the roundabout's
+  // double yellow restriction across the mouth and its immediate approach.
+  const from=e.road.turningRadius&&e.ringAtHi?Math.max(3,e.length-36):3;
+  const to=e.road.turningRadius&&e.ringAtLo?Math.min(e.length-3,36):e.length-3;
+  const limits=[from,to];
   if (!distributor) for (const c of near) limits.push(c-35,c+35);
   const stop=stops.find(s=>s.edge===e);
   const stopGap=(stop?.half||0)+3;
   if (stop) limits.push(stop.t-stopGap,stop.t+stopGap);
-  const cuts=limits.filter(t=>t>=3 && t<=e.length-3).sort((a,b)=>a-b);
+  const cuts=limits.filter(t=>t>=from && t<=to).sort((a,b)=>a-b);
   const runs=[];
   for (let i=1;i<cuts.length;i++) {
    const lo=cuts[i-1], hi=cuts[i], mid=(lo+hi)/2;

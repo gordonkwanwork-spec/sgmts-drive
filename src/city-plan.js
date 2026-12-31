@@ -25,7 +25,7 @@ export function cityOverlay(lots,records,ground){
   const canvas=document.createElement('canvas');canvas.width=384;canvas.height=64;const c=canvas.getContext('2d');c.fillStyle='rgba(5,18,25,.85)';c.fillRect(0,0,384,64);c.fillStyle='#a9efff';c.font='22px sans-serif';c.fillText(`${l.id} · ${l.zone}`,8,39);
   const sprite=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(canvas),depthTest:false,transparent:true}));sprite.position.set(x,ground(x,z)+7,z);sprite.scale.set(18,3,1);group.add(sprite);
  }
- for(const r of records){for(const p of r.surfaces)ring(p,0xf2d48a);for(const p of r.footprints)ring(p,0xff719b,1.5);for(const t of r.trees)ring(circle(t.x,t.z,2.6*t.s+.5),0x84e68b);}
+ for(const r of records){for(const p of r.surfaces)ring(p,0xf2d48a);for(const p of r.footprints)ring(p,0xff719b,1.5);for(const p of r.lawns??[])ring(p,0x84e68b,1.35);for(const t of r.trees)ring(circle(t.x,t.z,2.6*t.s+.5),0x84e68b);}
  for(const d of corridorReserve().filter((_,i)=>i%8===0))ring(circle(d.x,d.z,d.r),0xf29648,.8);
  for(const [color,list] of buffers){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(list,3));const line=new T.LineSegments(geometry,new T.LineBasicMaterial({color,depthTest:false,transparent:true,opacity:.75}));line.renderOrder=10;group.add(line);}
  return group;

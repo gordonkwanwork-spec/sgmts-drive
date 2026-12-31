@@ -4,7 +4,7 @@ import {stationStopTarget} from '../service.js';
 import {RIDE_SEATS,nearestSeat,seatZ,aisleStep,rideCues,eta,arrivalRows,Z_MAX,AISLE} from '../passenger.js';
 
 // Seats: every seat is beside the aisle, never in it; reach finds the closest free one.
-assert.equal(RIDE_SEATS.length,21,"16 podium seats + 5 low-floor singles");
+assert.equal(RIDE_SEATS.length,26,'the CAD seats: 12 in the middle car, 7 in each end car');
 for(const s of RIDE_SEATS)assert(Math.abs(s.x)>AISLE+.3,'seat clear of the aisle');
 const i=nearestSeat(seatZ(RIDE_SEATS[0]),0);assert.equal(seatZ(RIDE_SEATS[i]),seatZ(RIDE_SEATS[0]));
 assert.notEqual(nearestSeat(seatZ(RIDE_SEATS[0]),-.3,new Set([i])),i,'taken seat skipped');

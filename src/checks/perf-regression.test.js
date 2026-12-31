@@ -6,8 +6,46 @@ import {loadSplat,createSplatMesh,setSplatsVisibleForFeed} from '../splat-lite.j
 import {cityPlots,dataDigest} from '../city/plots-headless.js';
 import {junctions} from '../street/network.js';
 import {fieldLevel,renderedGround} from '../environment.js';
-import {LENGTH,sample} from '../alignment.js';
+import {LENGTH,PATH,sample} from '../alignment.js';
+import {cabSchedule,reflectionSchedule,renderViews,reflectionCull} from '../view-schedule.js';
 import {freezeStatic,skipWhenHidden} from '../scene-freeze.js';
+import {sweptKerbs} from '../street/kerbs.js';
+import {withoutLandsDRoads} from '../landsd-districts.js';
+import {nearestSegment,segmentBlocks} from '../polyline-search.js';
+
+// The fast index still chooses the same segment and fraction, including at
+// repeated vertices and when a chainage hint excludes the closest segment.
+{
+ const tree=segmentBlocks(PATH);
+ for(let s=0;s<=LENGTH;s+=61){
+  const p=sample(s);
+  for(const lateral of [-310,0,285])for(const hint of [undefined,s,s-80]){
+   const x=p.x+p.lx*lateral,z=p.z+p.lz*lateral;
+   let index=-1,fraction=0,distanceSq=Infinity;
+   for(let i=0;i<PATH.length-1;i++){
+    const a=PATH[i],b=PATH[i+1];
+    if(Number.isFinite(hint)&&(b.s<hint-100||a.s>hint+100))continue;
+    const dx=b.x-a.x,dz=b.z-a.z;
+    const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+    const distance=(x-a.x-t*dx)**2+(z-a.z-t*dz)**2;
+    if(distance<distanceSq){distanceSq=distance;fraction=t;index=i;}
+   }
+   assert.deepEqual(nearestSegment(PATH,tree,x,z,hint),{index,fraction,distanceSq});
+  }
+ }
+}
+
+{
+ const path=s=>({x:s,z:0,nx:0,nz:1,y:.15,base:0});
+ const full=sweptKerbs(12,path),compact=sweptKerbs(12,path,{compact:true});
+ const faces=parts=>parts.reduce((n,g)=>n+g.index.count/3,0);
+ assert(faces(compact)<faces(full)*.42,'compact street kerbs keep detailed joints with fewer triangles');
+ for(let i=0;i<full.length;i++){
+  full[i].computeBoundingBox();compact[i].computeBoundingBox();
+  assert(full[i].boundingBox.equals(compact[i].boundingBox),'render optimization keeps the kerb envelope');
+ }
+}
+
 
 // 1. hk-modern: spatial 320 m shell chunking, shadow/feed/cube camera guards, and per-frame dedup.
 {
@@ -153,6 +191,17 @@ import {freezeStatic,skipWhenHidden} from '../scene-freeze.js';
  assert.equal(plots.length,cache.plots.length);
  assert.ok(Array.isArray(plots.roads)&&plots.roads.length>0);
 
+ const phase2=withoutLandsDRoads(furniture).network;
+ assert.equal(dataDigest(phase2,lots),cache.phase2.hash);
+ // The marked plan can survive clipping intact. Verify invalidation with
+ // an actual centreline change even when both cache entries are identical.
+ const edited=structuredClone(phase2);
+ edited.roads[0].pts[0][0]+=.5;
+ assert.notEqual(dataDigest(edited,lots),cache.phase2.hash);
+ const clipped=cityPlots(phase2,lots);
+ assert.deepEqual([...clipped],cache.phase2.plots);
+ assert(clipped.roads.length>0);
+
  // Digest mismatch falls back cleanly to live computation.
  const smallNet={roads:furniture.network.roads.slice(0,2),areas:[]};
  assert.notEqual(dataDigest(smallNet,[]),cache.hash);
@@ -264,4 +313,55 @@ import {freezeStatic,skipWhenHidden} from '../scene-freeze.js';
  assert.deepEqual(pos.setFromMatrixPosition(bone.matrixWorld).toArray(),[75,2,0]);
 }
 
+// Stationary secondary views remain live. A moving vehicle, camera cut,
+// reopened cockpit or renewed rainfall must never reuse an old parked view.
+{
+ const feed=cabSchedule(),reflect=reflectionSchedule(),cam=new T.PerspectiveCamera();
+ const count=(hz,fn)=>Array.from({length:hz},(_,i)=>fn(i/hz)).filter(Boolean).length;
+ assert.equal(count(60,t=>feed(t*1000,true,false)),60);
+ const parked=count(60,t=>feed(1000+t*1000,true,true));
+ assert(parked>=23&&parked<=25);
+ assert(!feed(2000,false,true));
+ for(let i=0;i<3;i++)assert(feed(2001+i,true,true));
+ const idle=count(60,t=>reflect(cam,t,true));
+ assert(idle>=9&&idle<=10);
+ cam.position.x+=12;
+ assert(reflect(cam,1,true));
+ cam.rotation.y+=.5;
+ assert(reflect(cam,1.01,true));
+ assert(!reflect(cam,1.02,false));
+ assert(reflect(cam,1.03,true));
+ const moving=count(60,t=>{cam.position.x+=.08;return reflect(cam,2+t,true);});
+ assert.equal(moving,30);
+}
+
+{
+ const scene=new T.Scene();
+ let updates=0;
+ scene.updateMatrixWorld=()=>updates++;
+ assert.throws(()=>renderViews(scene,()=>{
+  assert(!scene.matrixWorldAutoUpdate);
+  throw Error('interrupted offscreen pass');
+ }),/interrupted offscreen/);
+ assert.equal(updates,1);
+ assert(scene.matrixWorldAutoUpdate);
+ scene.matrixWorldAutoUpdate=false;
+ renderViews(scene,()=>{});
+ assert(!scene.matrixWorldAutoUpdate);
+ assert.equal(updates,1);
+
+ const mesh=(x,r,visible,staticMesh)=>{
+  const m=new T.Mesh();
+  m.matrixAutoUpdate=!staticMesh;m.visible=visible;
+  m.userData.sphere=new T.Sphere(new T.Vector3(x,0,0),r);
+  scene.add(m);return m;
+ };
+ const distant=mesh(1000,20,true,true),edge=mesh(340,40,true,true);
+ const hidden=mesh(900,2,false,true),moving=mesh(1000,20,true,false);
+ const cull=reflectionCull(scene);
+ cull.hide(new T.Vector3());
+ assert(!distant.visible&&edge.visible&&!hidden.visible&&moving.visible);
+ cull.restore();
+ assert(distant.visible&&edge.visible&&!hidden.visible&&moving.visible);
+}
 console.log('Perf regression checks passed: hk-modern chunks/guards/dedup, splat textures/sync sort/feed toggle, cityPlots cache (<100 ms), junctions memoization, fieldLevel grid (<0.02 m), scene-freeze.');

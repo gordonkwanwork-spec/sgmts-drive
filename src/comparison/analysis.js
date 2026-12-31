@@ -1,3 +1,7 @@
+import {fromHK} from '../alignment.js';
+import {CHUNG_FU_CHANNEL} from '../chung-fu-tile.js';
+import {PHASE2_A9_LOOP,PHASE2_A9_FOOTPRINT,PHASE2_BRANCH,PHASE2_MAIN,PHASE2_STOPS} from '../phase2-alignment.js';
+
 export function landUse(zone){
  if(/^R\(/.test(zone))return 'Residential';
  if(/^C\(/.test(zone))return 'Commercial';
@@ -29,18 +33,31 @@ function nearestStreet(x,z,streets){
  }}
  return best;
 }
-export async function analyse(data,sheet){
+export async function loadPlans(url){
+ const response=await fetch(url+'index.json');
+ if(!response.ok)throw Error('TPB basemap index is unavailable.');
+ return Object.fromEntries(await Promise.all(Object.entries(await response.json()).map(async ([id,plan])=>{
+  const image=await loadImage(url+id+'.webp');
+  const origin=fromHK(plan.west,plan.north);
+  return [id,{...plan,image,origin}];
+ })));
+}
+export async function analyse(data,basemaps){
  const {cal}=data,{width:w,height:h,metresPerPixel:m}=cal;
- const [built,used,plan]=await Promise.all([loadImage(data.built),loadImage(data.used),loadImage(sheet)]);
- if([built,used,plan].some(img=>img.width!==w||img.height!==h))throw Error('Layer dimensions do not match the georeferenced sheet.');
+ const [built,used]=await Promise.all([data.built,data.used].map(loadImage));
+ if([built,used].some(img=>img.width!==w||img.height!==h))throw Error('Game capture dimensions do not match the parcel grid.');
  const pixels=p=>[(p[0]-cal.originX)/m,(p[1]-cal.originZ)/m];
+ const plans=Object.fromEntries(Object.entries(basemaps).map(([id,plan])=>{
+  const [x,y]=pixels([plan.origin.x,plan.origin.z]);
+  return [id,{...plan,box:[x,y,x+plan.image.width*plan.mx/m,y+plan.image.height*plan.mz/m]}];
+ }));
  const read=img=>{const ctx=surface(w,h);ctx.drawImage(img,0,0);return ctx.getImageData(0,0,w,h).data;};
  const buildings=read(built),infra=read(used),openCtx=surface(w,h),openMap=openCtx.createImageData(w,h);
  const lots=data.lots.map(lot=>{
   const points=lot.poly.map(pixels),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
-  const x0=Math.max(0,Math.floor(Math.min(...xs))),x1=Math.min(w,Math.ceil(Math.max(...xs)));
-  const y0=Math.max(0,Math.floor(Math.min(...ys))),y1=Math.min(h,Math.ceil(Math.max(...ys)));
-  const box=[x0,y0,x1,y1],path=new Path2D();
+  const box=[Math.floor(Math.min(...xs)),Math.floor(Math.min(...ys)),Math.ceil(Math.max(...xs)),Math.ceil(Math.max(...ys))];
+  const [x0,y0,x1,y1]=[Math.max(0,box[0]),Math.max(0,box[1]),Math.min(w,box[2]),Math.min(h,box[3])];
+  const path=new Path2D();
   points.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath();
   const use=landUse(lot.zone),review=reviewUses.has(use);
   let total=0,b=0,u=0,side=0,square=null;
@@ -64,9 +81,30 @@ export async function analyse(data,sheet){
   }
   const ha=m*m/10000;
   const street=square&&nearestStreet(cal.originX+(square[0]+side/2)*m,cal.originZ+(square[1]+side/2)*m,data.streets||[]);
-  const clipped=x0<=1||y0<=1||x1>=w-1||y1>=h-1;
+  const clipped=box[0]<0||box[1]<0||box[2]>w||box[3]>h;
   return {...lot,use,review,path,box,square,street,clipped,span:side*m,total:total*ha,built:b*ha,used:u*ha,open:(total-b-u)*ha,coverage:total?b/total:0};
  });
  openCtx.putImageData(openMap,0,0);
- return {data,cal,lots,built,used,plan,open:openCtx.canvas,stops:data.stops.map(s=>({...s,point:pixels(s.point)})),route:data.route.map(pixels)};
+ const stops=data.stops.map(s=>({...s,point:pixels(s.point)})),route=data.route.map(pixels);
+ const northRoads=(data.streets||[]).filter(street=>street.points.some(p=>{const [x,y]=pixels(p);return x<0||x>w||y<0||y>h;}))
+  .map(street=>({width:street.width/m,points:street.points.map(pixels)}));
+ const planPoint=({x,z})=>pixels([x,z]);
+ const lines=[PHASE2_MAIN,PHASE2_BRANCH,PHASE2_A9_LOOP].map(path=>{
+  const count=Math.ceil((path.length-path.start)/6);
+  return Array.from({length:count+1},(_,i)=>planPoint(path.sample(path.start+(path.length-path.start)*i/count)));
+ });
+ lines[0].unshift(route.at(-1));
+ const river=CHUNG_FU_CHANNEL.map(planPoint);
+ const extensionStops=PHASE2_STOPS.map(st=>({id:st.id,name:st.name,point:planPoint((st.id==='A9'?PHASE2_A9_LOOP:PHASE2_MAIN).sample(st.s)),extension:true}));
+ const extension=lines.flat(),overview=[...extension,...river];
+ const north=Math.min(...overview.map(p=>p[1]));
+ const east=Math.max(...overview.map(p=>p[0]));
+ const boxes=Object.values(plans).map(p=>p.box);
+ const bounds=[Math.min(0,...boxes.map(b=>b[0])),Math.min(north-50,...boxes.map(b=>b[1])),
+  Math.max(w,east+40,...boxes.map(b=>b[2])),Math.max(h,...boxes.map(b=>b[3]))];
+ const focusPoints=[...extension,...stops.slice(-2).map(stop=>stop.point)];
+ const focus=[Math.min(...focusPoints.map(p=>p[0]))-28,Math.min(...focusPoints.map(p=>p[1]))-25,
+  Math.max(...focusPoints.map(p=>p[0]))+90,Math.max(...focusPoints.map(p=>p[1]))+28];
+ return {data,cal,lots,built,used,plans,northRoads,open:openCtx.canvas,stops:[...stops,...extensionStops],route,
+  phase2:{lines,river,a9Podium:PHASE2_A9_FOOTPRINT.map(planPoint)},bounds,focus};
 }

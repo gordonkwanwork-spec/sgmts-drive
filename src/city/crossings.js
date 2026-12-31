@@ -56,9 +56,9 @@ function sink(){const bufs=new Map();
    const m=new T.Mesh(g,mat);m.name=name;m.receiveShadow=true;return m;});}};}
 
 const poleGeo=new T.BoxGeometry(1,1,1),ONE=new T.Vector3(1,1,1);
-export function buildCrossings(scene,{mats,junctionBox,batch,lampPositions,refugeRails=[]}){
+export function buildCrossings(scene,{mats,junctionBox,batch,lampPositions,refugeRails=[],crossingAllowed=()=>true}){
  const lamps=[],records=[];
- for(const j of [...JUNCTIONS,...UNDERPASSES]){
+ for(const j of [...JUNCTIONS,...UNDERPASSES].filter(crossingAllowed)){
   const g=crossingGeometry(j),{C,u,n}=g,h=j.halfWidth,fw=j.footway,m=j.median/2,ext=j.extent,out=sink(),group=new T.Group();
   group.name=(j.underpass?'underpass-':'junction-')+j.c;scene.add(group);
   const A=(d,e)=>({x:C.x+u.x*d+n.x*e,z:C.z+u.z*d+n.z*e}),Y=p=>crossingY(j,p.x,p.z),v=(p,dy)=>[p.x,Y(p)+dy,p.z];

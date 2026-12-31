@@ -1,15 +1,19 @@
 // OZP lot → 3D. A lot shows either a procedural placeholder ("massing", sized from the OZP Notes plot
 // ratio and the plan's height limit) or a GLB from public/lots/models. Shared by the game and the editor.
+import {baked,countedRandom,skipRandom} from '../baked.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {TessellateModifier} from 'three/addons/modifiers/TessellateModifier.js';
 import {DATUM,project,sample} from '../alignment.js';
 import {polygonArea,pointInPolygon} from './wand.js';
-import {polygonContains,circleIntersects,rectangle,boundaryDistance} from './geometry.js';
+import {polygonContains,circleIntersects,rectangle,boundaryDistance,edges} from './geometry.js';
 import {commercialMaterials,commercialPodium,commercialTower} from './commercial.js';
 import {detailMaterials,facadeDetail,nearCorridor} from './detail.js';
 import {canopyTreeAssets,pickCanopySpecies,treeHash} from '../street/canopy-trees.js';
+import {surfaceSampler} from '../street/network.js';
+import {villageBlockout,villageInfill} from './village.js';
+import {fitVillageHouse,villageHouseMeshes,villageMassingMeshes} from './village-houses.js';
 
 // Plot ratios from S/HSK/2A Notes (Annex III). null = no PR control (height/storeys only).
 const PR={'C(1)':9.5,'C(2)':8,'C(3)':5,'C(4)':3,'C(5)':1.5,'R(A)1':6.5,'R(A)2':6,'R(A)3':5.5,'R(A)4':5,'R(A)5':3.8,'R(A)6':6.2,
@@ -24,8 +28,8 @@ export function useOf(zone=''){
 }
 export const plotRatio=zone=>PR[zone]??null;
 export const USE_COLOURS={residential:0xe7a33e,commercial:0xd2463c,mixed:0xc76b9a,gic:0x4f8fd6,logistics:0x8a6bd1,enterprise:0x6c5bc7,open:0x57a55a,green:0x2f7d45,village:0xb5905e,utility:0x8d9aa3,transport:0xeb8a2f,unzoned:0x9a9a9a};
-// Default model per use: the user's focus uses get placeholders; stations/depot/villages/utilities stay as the game draws them.
-export const defaultModel=zone=>['residential','commercial','mixed','gic','logistics','enterprise','open','green'].includes(useOf(zone))?{type:'massing'}:{type:'none'};
+// Station, depot and utility scenery stays with their dedicated builders.
+export const defaultModel=zone=>['residential','commercial','mixed','gic','logistics','enterprise','open','green','village'].includes(useOf(zone))?{type:'massing'}:{type:'none'};
 
 // ---------- facade textures (reference renders: white/grey towers with blue glazing, grid-frame retail podiums, green roofs) ----------
 // Canvases are 512 px drawn in 256-unit coordinates, so wall grain, frames and curtains stay crisp close to the route.
@@ -171,10 +175,21 @@ export function lotMaterials(){return MATS||(MATS={
  dronePad:new T.MeshStandardMaterial({map:(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#39414a';g.fillRect(0,0,256,256);g.strokeStyle='#f2c230';g.lineWidth=14;g.beginPath();g.arc(128,128,104,0,Math.PI*2);g.stroke();g.fillStyle='#fff';g.font='bold 150px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('H',128,136);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;})(),roughness:.8,polygonOffset:true,polygonOffsetFactor:-2}),
  roofDeck:new T.MeshStandardMaterial({color:0xc9cdcf,roughness:.85}),
  greenRoof:new T.MeshStandardMaterial({color:0x6f9a4a,roughness:.95}),
+ grayMassing:new T.MeshStandardMaterial({color:0xa8a9a8,roughness:.94,userData:{tile:[1,1],massingWall:true}}),
+ parkingPaint:new T.MeshStandardMaterial({color:0xe7e5d9,roughness:.86}),
  roof:new T.MeshStandardMaterial({color:0xb9bec0,roughness:.9}),
  trunk:new T.MeshStandardMaterial({color:0x5e4632,roughness:.95}),
  crown:new T.MeshStandardMaterial({color:0x4f7f3a,emissive:0x4f7f3a,emissiveIntensity:0,roughness:.9}),
  lawn:new T.MeshStandardMaterial({color:0x7ea650,roughness:1}),
+ villageWall:new T.MeshStandardMaterial({color:0xa6aaa7,roughness:.95}),
+ villageRoof:new T.MeshStandardMaterial({color:0x8c928e,roughness:.95}),
+ villageLow:new T.MeshStandardMaterial({color:0xb3b4ad,roughness:.95}),
+ villageLane:new T.MeshStandardMaterial({color:0x777c76,roughness:.98}),
+ villageCourt:new T.MeshStandardMaterial({color:0x999b90,roughness:.98}),
+ villageRetaining:new T.MeshStandardMaterial({color:0x85877e,roughness:1}),
+ villageEarth:new T.MeshStandardMaterial({color:0x5c7050,roughness:1}),
+ villageLawn:new T.MeshStandardMaterial({color:0x7c975e,roughness:1}),
+ villageShrub:new T.MeshStandardMaterial({color:0x527145,roughness:1}),
 });}
 
 // Prism with metric UVs on the walls (so facade tiles keep storey height) and a separate flat roof face.
@@ -197,6 +212,118 @@ function roundedRect(cx,cz,w,d,angle,r,seg=5){const c=Math.cos(angle),s=Math.sin
  return out;}
 const box=(cx,cy,cz,w,h,d,angle,tile,sink)=>prism(rect(cx,cz,w,d,angle),cy,h,tile,sink);
 
+function gradedSurface(poly,height,step=4){
+ const geometry=new TessellateModifier(step,6).modify(flat(poly,0)),p=geometry.attributes.position;
+ const heights=new Map();
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i),key=x+','+z;
+  let y=heights.get(key);
+  if(y===undefined){y=height(x,z);heights.set(key,y);}
+  p.setY(i,y);
+ }
+ geometry.setIndex(Array.from({length:p.count},(_,i)=>i));
+ geometry.computeVertexNormals();
+ return geometry;
+}
+
+function villageBank(bank,ground){
+ const {x,z,rx,rz,angle,rise}=bank,c=Math.cos(angle),s=Math.sin(angle),N=24,RINGS=5;
+ const vertices=[x,ground(x,z)+rise-.24,z],indices=[];
+ for(let ring=1;ring<=RINGS;ring++)for(let k=0;k<N;k++){
+  const r=ring/RINGS,a=k*2*Math.PI/N,u=Math.cos(a)*rx*r,v=Math.sin(a)*rz*r;
+  const px=x+u*c+v*s,pz=z-u*s+v*c;
+  vertices.push(px,ground(px,pz)+rise*(1-r*r)**2-.26,pz);
+  const i=1+(ring-1)*N+k,j=1+(ring-1)*N+(k+1)%N;
+  if(ring===1)indices.push(0,j,i);
+  else indices.push(i-N,j,i,i-N,j-N,j);
+ }
+ const geometry=new T.BufferGeometry(),uv=[];
+ for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]/5,vertices[i+2]/5);
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ geometry.setIndex(indices);geometry.computeVertexNormals();
+ return geometry;
+}
+
+function villageParts(lot,ctx,ground,M,parts,footprints,surfaces,trees,walkables,houses,lawns,grayBlocks){
+ const near=(x,z)=>{const r=sample(project(x,z));return Math.hypot(x-r.x,z-r.z);};
+ const siteSpacing=lot.model?.layout==='settlement'?10:14,anchors=slots(lot,siteSpacing,siteSpacing,0,1,{});
+ const open=ctx.villageFrontageClear;
+ const placement=open?{...ctx,allowed:(x,z,r)=>open(x,z,r)&&(!ctx.allowed||ctx.allowed(x,z,r)),
+  allowedLow:(x,z,r)=>open(x,z,r)&&(!(ctx.allowedLow||ctx.allowed)||(ctx.allowedLow||ctx.allowed)(x,z,r))}:ctx;
+ let live=false;const {layout,addition,draws}=baked('village '+lot.id,()=>{
+  live=true;const fronts=ctx.villageRoads?.frontage(lot.poly,placement.allowed||(()=>true)),counted=countedRandom(rnd),layout=villageBlockout(lot,anchors,near,placement,counted,fronts);
+  return {layout,addition:villageInfill(lot,layout,anchors,placement,seeded(hashSeed(lot.id+':green-lanes'))),draws:counted.count()};
+ });
+ if(!live)skipRandom(rnd,draws);
+ const lanes=[...layout.lanes,...addition.lanes];
+ const put=(material,geometry)=>parts.push({material,geometry});
+ const surface=(material,geometry)=>{put(material,geometry);walkables.push(geometry);};
+ const banks=[...layout.banks,...addition.banks].map(bank=>villageBank(bank,ground));
+ for(const bank of banks)surface(M.villageEarth,bank);
+ const bankHeight=surfaceSampler(banks.map(geometry=>({geometry})));
+ const earth=(x,z)=>Math.max(ground(x,z)-.24,-5,bankHeight(x,z)??-Infinity);
+ lawns.push(...addition.lawns);
+ for(const green of addition.lawns)surface(M.villageLawn,gradedSurface(green,(x,z)=>earth(x,z)+.035,2.5));
+
+ const junctions=new Map(),laneHeight=(x,z)=>earth(x,z)+.09;
+ for(const {shape,line,width} of lanes){
+  surfaces.push(shape);
+  surface(M.villageLane,gradedSurface(shape,laneHeight,1.8));
+  for(const [x,z] of line){
+   const key=x.toFixed(4)+':'+z.toFixed(4);
+   const join=junctions.get(key)||{x,z,roads:0,radius:Infinity};
+   join.roads++;
+   join.radius=Math.min(join.radius,width/2);
+   junctions.set(key,join);
+  }
+ }
+ for(const {x,z,roads,radius} of junctions.values()){
+  if(roads<2)continue;
+  const shape=Array.from({length:8},(_,i)=>[x+radius*Math.cos(i*Math.PI/4),z+radius*Math.sin(i*Math.PI/4)]);
+  if(!polygonContains(lot.poly,shape)||placement.allowed&&!placement.allowed(x,z,radius))continue;
+  surfaces.push(shape);
+  surface(M.villageLane,gradedSurface(shape,(x,z)=>laneHeight(x,z)+.008,1.8));
+ }
+ for(const platform of layout.platforms){
+  const {shape,rise}=platform,y=Math.max(...shape.map(p=>earth(...p)),earth(...centroid(shape)))+rise;
+  platform.y=y;
+  const area2=edges(shape).reduce((sum,[[x,z],[u,v]])=>sum+x*v-u*z,0);
+  const ring=area2>0?shape:shape.slice().reverse();
+  const block=prism(ring,y,0,[4,4],y-Math.min(...shape.map(p=>earth(...p)))+.3);
+  surfaces.push(shape);put(M.villageRetaining,block.walls);surface(M.villageCourt,block.top);
+ }
+ for(const {shape,start,end,platform} of layout.ramps){
+  const dx=end[0]-start[0],dz=end[1]-start[1],span=dx*dx+dz*dz,a=laneHeight(...start)+.018;
+  if(Math.abs(platform.y-a)/Math.sqrt(span)>.43)continue;
+  const y=(x,z)=>T.MathUtils.lerp(a,platform.y,T.MathUtils.clamp(((x-start[0])*dx+(z-start[1])*dz)/span,0,1));
+  surfaces.push(shape);surface(M.villageCourt,gradedSurface(shape,y,1.8));
+ }
+ const byStoreys=ctx.villageHouses?.byStoreys,offsets=[0,1,2,3].map(i=>hashSeed(lot.id+':'+i));
+ for(const [i,b] of [...layout.blocks,...addition.blocks].entries()){
+  const groundLevel=Math.max(...b.shape.map(p=>earth(...p)),earth(b.x,b.z));
+  const y=Math.max(groundLevel,...layout.platforms.filter(p=>pointInPolygon([b.x,b.z],p.shape)).map(p=>p.y))+.04;
+  footprints.push(b.shape);
+  if(byStoreys&&(!ctx.villageRoads||b.street||ctx.villageRoads.detailed(b.x,b.z))){
+   const floors=Math.round(b.h/3),variants=byStoreys[floors];
+   const house=fitVillageHouse(b,y,variants[offsets[floors]++%variants.length],b.street?[]:i<layout.blocks.length?layout.lanes:lanes);
+   houses.push(house);
+   // The short concrete foundation follows the shell, so balconies never get a full-width pad underneath.
+   const base=house.base,bottom=Math.min(y,...rectangle(base).map(p=>earth(...p)))-.25;
+   const foundation=box(base.x,bottom,base.z,base.w,y-bottom,base.d,base.angle,[4,4],0);
+   put(M.villageRetaining,foundation.walls);put(M.villageRetaining,foundation.top);
+  }else if(ctx.villageRoads){
+   const bottom=Math.min(y,...b.shape.map(p=>earth(...p)))-.22;
+   grayBlocks.push({...b,y:bottom,h:y-bottom+b.h});
+  }else{
+   const mass=box(b.x,y,b.z,b.w,b.h,b.d,b.angle,[4,4],y-Math.min(...b.shape.map(p=>earth(...p)))+.28);
+   put(b.h<=4?M.villageLow:M.villageWall,mass.walls);put(M.villageRoof,mass.top);
+  }
+ }
+ trees.push(...[...layout.trees,...addition.trees].filter(t=>!surfaces.some(p=>circleIntersects(t.x,t.z,t.s*2.6+.5,p)))
+  .map(t=>({...t,y:earth(t.x,t.z),village:true})));
+}
+
 // Principal axis of the lot = direction of its longest edge.
 function lotFrame(poly){let best=0,angle=0;for(let i=0;i<poly.length;i++){const [x1,z1]=poly[i],[x2,z2]=poly[(i+1)%poly.length],l=Math.hypot(x2-x1,z2-z1);if(l>best){best=l;angle=Math.atan2(-(z2-z1),x2-x1);}}return angle;}
 function edgeDistance([x,z],poly){let d=Infinity;for(let i=0;i<poly.length;i++){const [ax,az]=poly[i],[bx,bz]=poly[(i+1)%poly.length],dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));d=Math.min(d,Math.hypot(x-ax-t*dx,z-az-t*dz));}return d;}
@@ -213,7 +340,7 @@ function slots(lot,w,d,gap,setback,ctx,limit=Infinity){
   out.push({x,z,angle});}
  // With a limit (planting), test scattered candidates only until enough pass: spreads trees and skips most clearance checks.
  if(limit<out.length)for(let i=out.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[out[i],out[j]]=[out[j],out[i]];}
- const ok=[];for(const p of out){if(ok.length>=limit)break;if(!ctx.allowed||ctx.allowed(p.x,p.z,r))ok.push(p);}
+ const ok=[];for(const p of out){if(ok.length>=limit)break;if((!ctx.allowed||ctx.allowed(p.x,p.z,r))&&(!ctx.footprintAllowed||ctx.footprintAllowed(rectangle({...p,w,d}))))ok.push(p);}
  return ok;
 }
 
@@ -312,6 +439,52 @@ function logisticsBuilding(r,i,lot,ctx,parts,ramps,floors,cap,dronePads){
   solid(paint,box(bx,gy+1.25,bz,2.5,2.9,12.2,r.angle,[4,2.9]),paint);solid(M.steel,box(bx,gy+.45,bz,2,.8,11.8,r.angle,[4,4]),M.steel);}}
  return {x:ax,z:az,w:r.w+eu[0]+eu[1],d:r.d+ev[0]+ev[1],angle:r.angle};}
 
+function parkingDetails({x,z,w,d,gateZ,loading},ground,M,parts,footprints){
+ const left=x-w/2,right=x+w/2,top=z-d/2,bottom=z+d/2;
+ const paint=(x,z,w,d)=>parts.push({material:M.parkingPaint,
+  geometry:gradedSurface(rect(x,z,w,d,0),(x,z)=>ground(x,z)+.19)});
+ // An unmarked cross aisle connects the gate to both halves of the yard.
+ for(const [cx,depth,width,back] of [[left+5,6,2.8,-1],[left+19,6,2.8,1],[left+25,6,2.8,-1],[right-10,16,3.7,1]]){
+  const rows=cx>right-20&&loading?[[top+5,loading[0]],[loading[1],gateZ-13]]:[[top+5,gateZ-13]];
+  for(const [start,end] of [...rows,[gateZ+13,bottom-5]]){
+   if(end-start<width)continue;
+   const count=Math.floor((end-start)/width);
+   for(let i=0;i<=count;i++)paint(cx,start+i*width,depth,.10);
+   paint(cx+back*depth/2,start+count*width/2,.10,count*width);
+  }
+ }
+ const gx=left+9,y=ground(gx,gateZ)+.17;
+ const solid=(cx,cy,cz,w,h,d,material)=>{
+  const b=box(cx,cy,cz,w,h,d,0,[1,1],0);
+  parts.push({material,geometry:b.walls},{material,geometry:b.top});
+ };
+ // The two open barriers flank the guard booth on the splitter island.
+ solid(gx,y-.08,gateZ,7,.24,2.9,M.concrete);
+ solid(gx,y+.16,gateZ,3.3,1.30,2.1,M.roof);
+ solid(gx,y+1.46,gateZ,3.3,.96,2.1,M.steel);
+ solid(gx,y+2.42,gateZ,3.9,.22,2.55,M.roof);
+ footprints.push(rect(gx,gateZ,3.9,2.55,0));
+ for(const direction of [-1,1]){
+  const px=gx+direction*2.55,pz=gateZ+direction*1.1;
+  solid(px,y+.15,pz,.38,.95,.40,M.steel);
+  for(let i=0;i<8;i++){
+   const u=(i+.5)*.54,geometry=new T.BoxGeometry(.10,.54,.13).rotateX(direction*-.19)
+    .translate(px,y+1.08+u*Math.cos(.19),pz-direction*u*Math.sin(.19));
+   parts.push({material:i%2?M.parkingPaint:M.box0,geometry});
+  }
+  paint(gx-direction*3.8,gateZ+direction*3.35,.24,3.25);
+ }
+ for(const [a,b] of [[top,gateZ-9],[gateZ+9,bottom]]){
+  for(let cz=a;cz<=b;cz+=4)solid(left+.2,ground(left+.2,cz),cz,.10,1.85,.10,M.steel);
+  for(const lift of [.35,1.78])for(let cz=a;cz<b;cz+=4){
+   const end=Math.min(b,cz+4),ya=ground(left+.2,cz),yb=ground(left+.2,end),rise=yb-ya;
+   const geometry=new T.BoxGeometry(.05,.055,Math.hypot(end-cz,rise)).rotateX(-Math.atan2(rise,end-cz))
+    .translate(left+.2,(ya+yb)/2+lift,(end+cz)/2);
+   parts.push({material:M.steel,geometry});
+  }
+ }
+}
+
 // Returns {parts:[{material,geometry}], trees:[{x,y,z,s}], ramps:[helix lanes for rampTraffic]}; geometry is in world space.
 export function massingParts(lot,ctx){
  seed=hashSeed(lot.id);const use=lot.style||useOf(lot.zone),M=lotMaterials(),parts=[],trees=[],ramps=[],area=polygonArea(lot.poly),pr=plotRatio(lot.zone);
@@ -322,19 +495,50 @@ export function massingParts(lot,ctx){
  const block=(slot,w,d,h,mat,roofMat=M.greenRoof,base=null,sink)=>{reserve(slot,w,d);const y=base??ground(slot.x,slot.z);add(mat,roofMat,box(slot.x,y,slot.z,w,h,d,slot.angle,mat.userData.tile,sink));
   if(kinds.has(mat)&&nearCorridor(slot.x,slot.z))facadeDetail((material,geometry)=>parts.push({material,geometry}),{x:slot.x,z:slot.z,w,d,angle:slot.angle},y,h,kinds.get(mat),{ground:base==null,lot:hashSeed(lot.id)});return y+h;};
  const cap=(y,h)=>topY==null?h:Math.max(6,Math.min(h,topY-y));
- const footprints=[],surfaces=[];
+ const footprints=[],surfaces=[],walkables=[],houses=[],lawns=[],grayBlocks=[];let parkingSurface=null;
  const reserve=(slot,w,d)=>{const poly=rectangle({...slot,w,d});footprints.push(poly);let apron=rectangle({...slot,w,d},2.5);
   if(!polygonContains(lot.poly,apron)||ctx.allowed&&!ctx.allowed(slot.x,slot.z,Math.hypot(w+5,d+5)/2))apron=poly;
   surfaces.push(apron);};
  const base=ctx.allowedLow||ctx.allowed,plant=(spacing,limit,keep=()=>true)=>{
-  for(const p of slots(lot,spacing*.5,spacing*.5,spacing*.5,3,{allowed:(x,z,r)=>!base||base(x,z,r)})){
-   if(trees.length>=limit)break;
-   const j=spacing*.3,x=p.x+(rnd()-.5)*j,z=p.z+(rnd()-.5)*j,scale=.8+rnd()*.6,radius=2.6*scale+.5;
-   if(!pointInPolygon([x,z],lot.poly)||boundaryDistance([x,z],lot.poly)<radius||base&&!base(x,z,radius)||!keep(x,z)||surfaces.some(poly=>circleIntersects(x,z,radius,poly))||footprints.some(poly=>circleIntersects(x,z,radius+1,poly)))continue;
+  const random=seeded(hashSeed(lot.id+':groves')),xs=lot.poly.map(p=>p[0]),zs=lot.poly.map(p=>p[1]);
+  const x0=Math.min(...xs),z0=Math.min(...zs),w=Math.max(...xs)-x0,d=Math.max(...zs)-z0;
+  const sampleGround=()=>[x0+w*random(),z0+d*random()];
+  const clear=(x,z,r)=>pointInPolygon([x,z],lot.poly)&&boundaryDistance([x,z],lot.poly)>=r&&keep(x,z)
+   &&!surfaces.some(poly=>circleIntersects(x,z,r,poly))&&!footprints.some(poly=>circleIntersects(x,z,r+1,poly))
+   &&(!base||base(x,z,r))&&(!ctx.villageFrontageClear||ctx.villageFrontageClear(x,z,r));
+  const target=Math.min(limit,Math.max(1,Math.round(area/spacing**2))),groves=[];
+  const groveCount=Math.ceil(target/24);
+  for(let i=0;i<groveCount*16&&groves.length<groveCount;i++){
+   const [x,z]=sampleGround();
+   if(groves.some(g=>Math.hypot(x-g.x,z-g.z)<spacing*1.9)||!clear(x,z,3))continue;
+   const radius=spacing*(1.1+random()*1.9),turn=random()*Math.PI*2;
+   groves.push({x,z,radius,aspect:.43+random()*.49,c:Math.cos(turn),s:Math.sin(turn)});
+  }
+  // Most trees sit in loose groves, with occasional trees in the spaces between.
+  for(let i=0;i<target*16&&trees.length<target;i++){
+   const grove=groves.length&&random()<.9?groves[Math.floor(random()*groves.length)]:null;
+   let x,z;
+   if(grove){
+    const angle=random()*Math.PI*2,r=grove.radius*Math.sqrt(random());
+    const u=r*Math.cos(angle),v=r*grove.aspect*Math.sin(angle);
+    x=grove.x+u*grove.c-v*grove.s;z=grove.z+u*grove.s+v*grove.c;
+   }else [x,z]=sampleGround();
+   const scale=.48+1.15*random(),radius=2.6*scale+.5;
+   if(trees.some(t=>Math.hypot(t.x-x,t.z-z)<Math.max(spacing*.26,(t.s+scale)*2))||!clear(x,z,radius))continue;
    trees.push({x,z,y:ground(x,z),s:scale});
   }
  };
- if(use==='residential'||use==='mixed'){
+ if(lot.model?.blocks){
+  // Authored footprints are checked against the current parcel and reserve so an editor change cannot put them on a road.
+  for(const [x,z,w,d,turn,h] of lot.model.blocks){
+   const slot={x,z,w,d,angle:turn*Math.PI/180},poly=rectangle(slot);
+   if(!polygonContains(lot.poly,poly)||ctx.footprintAllowed&&!ctx.footprintAllowed(poly))continue;
+   if(ctx.allowed&&[...poly, ...edges(poly).map(([a,b])=>[(a[0]+b[0])/2,(a[1]+b[1])/2]),[x,z]]
+    .some(([px,pz])=>!ctx.allowed(px,pz,.45)))continue;
+   block(slot,w,d,cap(ground(x,z),h),M.grayMassing,M.roof);
+  }
+  plant(27,30);
+ }else if(use==='residential'||use==='mixed'){
   const podiumH=use==='mixed'?18:12,pod=slots(lot,26,26,0,8,ctx);let roof=-Infinity,low=Infinity;
   for(const p of pod){const r=block(p,26,26,podiumH,M.podium);roof=Math.max(roof,r);low=Math.min(low,r);}
   const storeys=lot.maxStoreys,plate=650,sites=slots(lot,24,26,26,14,ctx);
@@ -354,33 +558,62 @@ export function massingParts(lot,ctx){
   plant(18,30);
  }else if(use==='gic'){
   const h=Math.min(lot.maxStoreys?lot.maxStoreys*4.2:30,topY!=null?topY-ground(...centroid(lot.poly)):30);
-  for(const p of slots(lot,24,24,0,7,ctx))block(p,24,24,Math.max(8,h),M.civic);plant(16,30);
+  const sites=slots(lot,24,24,0,7,ctx);
+  for(const p of sites)block(p,24,24,Math.max(8,h),M.civic);
+  if(lot.phase2Development&&!sites.length)for(const p of slots(lot,14,13,0,3,ctx,3))
+   block(p,14,13,Math.max(8,h),M.civic);
+  plant(16,30);
  }else if(use==='logistics'){
   // HSK Logistics Cluster study: multi-storey, 6–7 m floors, spiral ramps; PR 5 / 110 mPD are ceilings, not targets.
-  const zone=CLUSTER[lot.cluster]||CLUSTER.B,sites=bigFootprints(lot,ctx,zone.buildings);
+  const zone=CLUSTER[lot.cluster]||CLUSTER.B,warehouses=lot.model?.warehouses;
+  const sites=warehouses?[]:bigFootprints(lot,ctx,zone.buildings);
+  for(const [x,z,w,d,angle] of warehouses??[]){
+   const site={x,z,w,d,angle},footprint=rectangle({...site,w:w+5,d:d+6.5});
+   if(!polygonContains(lot.poly,footprint))continue;
+   if(ctx.allowed&&[...footprint,...edges(footprint).map(([a,b])=>[(a[0]+b[0])/2,(a[1]+b[1])/2]),[x,z]]
+    .some(([px,pz])=>!ctx.allowed(px,pz,.45)))continue;
+   sites.push(site);
+  }
   const cover=sites.reduce((a,r)=>a+r.w*r.d,0)||1,floors=Math.max(3,Math.min(zone.maxFloors,Math.ceil((pr??5)*area*.6/cover)));
-  const aprons=sites.map((r,i)=>{reserve(r,r.w+5,r.d+6.5);return logisticsBuilding(r,i,lot,ctx,parts,ramps,floors,cap,zone.dronePads);});
+  if(!warehouses&&lot.model?.extraWarehouse){
+   const [x,z,w,d,angle]=lot.model.extraWarehouse,site={x,z,w,d,angle};
+   if(polygonContains(lot.poly,rectangle(site)))sites.push(site);
+  }
+  const available=ctx.footprintAllowed?sites.filter(r=>ctx.footprintAllowed(rectangle({...r,w:r.w+5,d:r.d+6.5}))):sites;
+  const aprons=available.map((r,i)=>{reserve(r,r.w+5,r.d+6.5);return logisticsBuilding(r,i,lot,ctx,parts,ramps,floors,cap,zone.dronePads);});
   surfaces.push(...aprons.map(a=>rectangle(a)));
+  const parking=lot.model?.parking;
+  if(parking&&polygonContains(lot.poly,rectangle(parking))&&(!ctx.footprintAllowed||ctx.footprintAllowed(rectangle(parking)))){
+   parkingDetails(parking,ground,M,parts,footprints);
+   parkingSurface=rectangle(parking);surfaces.push(parkingSurface);
+  }
   // Trees stay off the paved aprons and loading yards.
   plant(16,90,(x,z)=>aprons.every(a=>{const dx=x-a.x,dz=z-a.z,c=Math.cos(a.angle),s=Math.sin(a.angle);return Math.abs(dx*c-dz*s)>a.w/2+3||Math.abs(dx*s+dz*c)>a.d/2+3;}));
  }else if(use==='enterprise'){
   const sites=slots(lot,32,32,16,10,ctx),cover=sites.length*32*32||1,floors=Math.ceil((pr??5)*area*.75/cover),y=ground(...centroid(lot.poly));
   for(const p of sites)block(p,32,32,cap(y,floors*4.5),M.campus);plant(20,40);
  }else if(use==='village'){
-  for(const p of slots(lot,11,11,6,4,ctx))if(rnd()<.8)block(p,11,11,8.2,M.house,M.roof);
+  villageParts(lot,ctx,ground,M,parts,footprints,surfaces,trees,walkables,houses,lawns,grayBlocks);
  }else if(use==='open')plant(14,220);
  else if(use==='green')plant(12,320);
  else if(use==='utility'){for(const p of slots(lot,30,30,4,8,ctx))block(p,30,30,Math.min(12,topY??12),M.civic,M.roof);}
  // Hardscape belongs to building frontages; open/green parcels keep planting.
- for(const poly of surfaces)if(polygonContains(lot.poly,poly)){const geometry=new TessellateModifier(4,6).modify(flat(poly,0)),p=geometry.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,ground(p.getX(i),p.getZ(i))+.08);geometry.setIndex(Array.from({length:p.count},(_,i)=>i));geometry.computeVertexNormals();parts.push({material:M.yard,geometry});}
- return {parts,trees,ramps,footprints,surfaces};
+ if(use!=='village')for(const poly of surfaces)if(polygonContains(lot.poly,poly)&&poly!==parkingSurface)parts.push({material:M.yard,geometry:gradedSurface(poly,(x,z)=>ground(x,z)+.08)});
+ return {parts,trees,ramps,footprints,surfaces,walkables,houses,lawns,grayBlocks};
 }
 
+const villageShrubGeo=new T.IcosahedronGeometry(2.6,1).scale(1,.67,1).translate(0,.95,0);
 function treeMeshes(trees){
  if(!trees.length)return [];
- const assets=canopyTreeAssets(),byTrunk=new Map(),bySpecies=new Map(),out=[];
+ const assets=canopyTreeAssets(),byTrunk=new Map(),bySpecies=new Map(),shrubs=[],out=[];
  const m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),p=new T.Vector3(),s=new T.Vector3(),c=new T.Color();
  for(const t of trees){
+  if(t.shrub){
+   m.makeScale(t.s,t.s,t.s).setPosition(t.x,t.y,t.z);
+   const v=.8+.2*treeHash(t.x,t.z,4);
+   shrubs.push({mat4:m.clone(),tint:c.setRGB(v,v,v).clone()});
+   continue;
+  }
   const sp=pickCanopySpecies(treeHash(t.x,t.z,1),assets.species);
   const yaw=treeHash(t.x,t.z,2)*Math.PI*2;
   const h=sp.lotHeightScale*t.s*(.92+.16*treeHash(t.x,t.z,3));
@@ -393,15 +626,16 @@ function treeMeshes(trees){
   if(!bySpecies.has(sp.id))bySpecies.set(sp.id,{sp,items:[]});
   bySpecies.get(sp.id).items.push({mat4,tint});
  }
- const emit=(geo,mat,items)=>{
+ const emit=(geo,mat,items,name='lot vegetation')=>{
   const mesh=new T.InstancedMesh(geo,mat,items.length);
   items.forEach((it,i)=>{mesh.setMatrixAt(i,it.mat4);mesh.setColorAt(i,it.tint);});
-  mesh.name='lot vegetation';mesh.castShadow=false;mesh.receiveShadow=true;
+  mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=true;
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
   mesh.computeBoundingSphere();out.push(mesh);
  };
  for(const [kind,items] of byTrunk){const geo=assets.barkByKind[kind];if(geo)emit(geo,assets.lotBarkMaterial,items);}
  for(const {sp,items} of bySpecies.values())emit(sp.crownGeo,sp.material,items);
+ if(shrubs.length)emit(villageShrubGeo,lotMaterials().villageShrub,shrubs,'village shrubs');
  return out;
 }
 
@@ -413,6 +647,10 @@ export function loadModel(url){if(!glbCache.has(url))glbCache.set(url,loader.loa
 // A GLB is authored in metres, Y up, origin at the ground-floor centre; placed at the lot centroid plus offset.
 export async function placeModel(lot,url,ctx){const m=lot.model,root=await loadModel(url),[cx,cz]=centroid(lot.poly),x=cx+(m.offset?.[0]||0),z=cz+(m.offset?.[1]||0);
  root.position.set(x,ctx.ground?ctx.ground(x,z):0,z);root.rotation.y=(m.rotation||0)*Math.PI/180;root.scale.setScalar(m.scale||1);
+ if(ctx.footprintAllowed){
+  const {min,max}=new T.Box3().setFromObject(root,true);
+  if(max.x>min.x&&max.z>min.z&&!ctx.footprintAllowed([[min.x,min.z],[max.x,min.z],[max.x,max.z],[min.x,max.z]]))return new T.Group();
+ }
  root.traverse(n=>{if(n.isMesh){n.castShadow=n.receiveShadow=true;}});return root;}
 
 // Object3D.add() with no arguments logs an error, and a lot can legitimately produce nothing.
@@ -420,21 +658,26 @@ const addAll=(g,list)=>{if(list.length)g.add(...list);};
 
 // One lot → Group (editor; per-lot selection). ctx: {allowed(x,z,r), allowedLow, ground(x,z), modelUrl(src)}
 export async function buildLot(lot,ctx){const g=new T.Group();g.name='lot:'+lot.id;g.userData.lotId=lot.id;
- if(lot.model?.type==='massing'){const {parts,trees}=massingParts(lot,ctx);addAll(g,[...mergeByMaterial(parts),...treeMeshes(trees)]);}
+ if(lot.model?.type==='massing'){const {parts,trees,houses,grayBlocks}=massingParts(lot,massingContext(lot,ctx));addAll(g,[...mergeByMaterial(parts),...treeMeshes(trees),...villageHouseMeshes(houses),...villageMassingMeshes(grayBlocks)]);}
  else if(lot.model?.type==='glb'&&lot.model.src)g.add(await placeModel(lot,ctx.modelUrl(lot.model.src),ctx).catch(e=>{console.warn('Lot model failed',lot.model.src,e);return new T.Group();}));
  return g;}
 
 // Game: lots merged by material within 400 m cells, so draw calls stay low while frustum culling and
 // the collision grid (src/collision.js) still get compact bounds. Everything is static.
 export const KEPT_ZONES=/^OU\(Logistics Facility\)$/;
-export async function buildLots(lots,ctx){const g=new T.Group();g.name='OZP lots';const cells=new Map(),trees=[],ramps=[],records=[];
- // Kept buildings (the logistics cluster, Gordon 5 Nov) ignore the street mask: scripts/build-city-network.mjs proves every road stays
- // at least 2 m clear of their footprints, and their large bounding circles would otherwise reject them near any street.
- for(const lot of lots){if(lot.model?.type==='massing'){const r=massingParts(lot,ctx.allowedKept&&KEPT_ZONES.test(lot.zone)?{...ctx,allowed:ctx.allowedKept}:ctx),[x,z]=centroid(lot.poly),k=Math.floor(x/400)+':'+Math.floor(z/400);
-   records.push({lotId:lot.id,footprints:r.footprints,surfaces:r.surfaces,trees:r.trees});
-   if(!cells.has(k))cells.set(k,[]);cells.get(k).push(...r.parts);trees.push(...r.trees);ramps.push(...r.ramps);}
+function massingContext(lot,ctx){
+ if(lot.phase2Development&&ctx.phase2Development)return {...ctx,...ctx.phase2Development};
+ return ctx.allowedKept&&KEPT_ZONES.test(lot.zone)&&!lot.model?.blocks?{...ctx,allowed:ctx.allowedKept}:ctx;
+}
+export async function buildLots(lots,ctx){const g=new T.Group();g.name='OZP lots';const cells=new Map(),trees=[],ramps=[],walkables=[],houses=[],grayBlocks=[],records=[];
+ // Kept logistics lots use the exact footprint to check streets because bounding circles reject long buildings beside them.
+ for(const lot of lots){if(lot.model?.type==='massing'){const r=massingParts(lot,massingContext(lot,ctx)),[x,z]=centroid(lot.poly),k=Math.floor(x/400)+':'+Math.floor(z/400);
+   records.push({lotId:lot.id,footprints:r.footprints,surfaces:r.surfaces,trees:r.trees,lawns:r.lawns});
+   if(!cells.has(k))cells.set(k,[]);cells.get(k).push(...r.parts);trees.push(...r.trees);ramps.push(...r.ramps);walkables.push(...r.walkables);houses.push(...r.houses);grayBlocks.push(...r.grayBlocks);}
   else if(lot.model?.type==='glb'&&lot.model.src)g.add(await buildLot(lot,ctx));}
+ g.userData.villageHeight=surfaceSampler(walkables.map(geometry=>({geometry})));
  for(const parts of cells.values())addAll(g,mergeByMaterial(parts));
+ addAll(g,[...villageHouseMeshes(houses),...villageMassingMeshes(grayBlocks)]);
  // one instanced bed per 700 m cell: preserves locality while halving lot vegetation draw calls
  const beds=new Map();for(const t of trees){const k=Math.floor(t.x/700)+':'+Math.floor(t.z/700);if(!beds.has(k))beds.set(k,[]);beds.get(k).push(t);}
  for(const bed of beds.values())addAll(g,treeMeshes(bed));

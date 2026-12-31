@@ -1,7 +1,7 @@
 import styles from './loading-screen.css?inline';
 const filters="\n<svg aria-hidden=\"true\" width=\"0\" height=\"0\" style=\"position:absolute;pointer-events:none\"><defs><filter id=\"logo-key-light\" color-interpolation-filters=\"sRGB\"><feColorMatrix in=\"SourceGraphic\" type=\"matrix\" values=\"1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 -4 0 0 0 3.85\" result=\"r\"/><feColorMatrix in=\"SourceGraphic\" type=\"matrix\" values=\"1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 -4 0 3.85\" result=\"b\"/><feComposite in=\"r\" in2=\"b\" operator=\"over\"/><feComposite in2=\"SourceGraphic\" operator=\"in\"/></filter><filter id=\"logo-key-dark\" color-interpolation-filters=\"sRGB\"><feColorMatrix in=\"SourceGraphic\" type=\"matrix\" values=\"1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 4 0 0 0 -1.8\" result=\"r\"/><feColorMatrix in=\"SourceGraphic\" type=\"matrix\" values=\"1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 4 0 0 -1.92\" result=\"g\"/><feComposite in=\"r\" in2=\"g\" operator=\"over\"/><feComposite in2=\"SourceGraphic\" operator=\"in\"/></filter></defs></svg>\n";
 const layouts=[
-  "<section class=\"screen night\" aria-label=\"Route map concept\"><div class=\"watermark\" aria-hidden=\"true\"><img class=\"brand-logo\" src=\"\" alt=\"\"></div><div class=\"headline\"><h1>Preparing your route.</h1></div>\n<svg class=\"route\" viewBox=\"0 -20 1200 390\" aria-label=\"Seven-station route\"><path d=\"M90 240H360Q400 240 430 210L560 80Q590 50 630 50H1110\" fill=\"none\" stroke=\"var(--ui-line)\" stroke-width=\"5\"/><path id=\"lit\" d=\"M90 240H360Q400 240 430 210L560 80Q590 50 630 50H1110\" fill=\"none\" stroke=\"var(--ui-cyan)\" stroke-width=\"4\"/><g id=\"map-stops\"></g><circle id=\"traveller\" class=\"pulse\" r=\"7\"/></svg>\n<div class=\"bottom\"><div><div class=\"eyebrow\">LOADING STATION</div><div class=\"next\"><strong class=\"station-name\"></strong><span class=\"station-zh\"></span></div></div><div class=\"percent\" role=\"progressbar\" aria-label=\"Route loading\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><span class=\"pct\">00</span><small>%</small></div></div></section>",
+  "<section class=\"screen night\" aria-label=\"Route map concept\"><div class=\"watermark\" aria-hidden=\"true\"><img class=\"brand-logo\" src=\"\" alt=\"\"></div><div class=\"headline\"><h1>Preparing your route.</h1></div>\n<svg class=\"route\" viewBox=\"0 -20 1200 390\" aria-label=\"Station route\"><path d=\"M90 240H360Q400 240 430 210L560 80Q590 50 630 50H1110\" fill=\"none\" stroke=\"var(--ui-line)\" stroke-width=\"5\"/><path id=\"lit\" d=\"M90 240H360Q400 240 430 210L560 80Q590 50 630 50H1110\" fill=\"none\" stroke=\"var(--ui-cyan)\" stroke-width=\"4\"/><g id=\"map-stops\"></g><circle id=\"traveller\" class=\"pulse\" r=\"7\"/></svg>\n<div class=\"bottom\"><div><div class=\"eyebrow\">LOADING STATION</div><div class=\"next\"><strong class=\"station-name\"></strong><span class=\"station-zh\"></span></div></div><div class=\"percent\" role=\"progressbar\" aria-label=\"Route loading\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><span class=\"pct\">00</span><small>%</small></div></div></section>",
   "<section class=\"screen window\" aria-label=\"Window seat concept\"><div class=\"watermark\" aria-hidden=\"true\"><img class=\"brand-logo\" src=\"\" alt=\"\"></div><div class=\"headline\"><h1>Your journey is loading.</h1></div><div class=\"scene\" aria-hidden=\"true\"><div class=\"sky\"><div class=\"sun\"></div><div class=\"clouds\"></div><div class=\"city far\"></div><div class=\"hills\"></div><div class=\"city\"></div><div class=\"post\"></div><div class=\"sign\"><div class=\"zh station-zh\"></div><div class=\"en station-name\"></div></div><div class=\"platform\"></div><div class=\"reflection\"></div></div></div><div class=\"mini-route\"></div><div class=\"bottom\"><div><div class=\"eyebrow\">LOADING STATION</div><div class=\"next\"><strong class=\"station-name\"></strong><span class=\"station-zh\"></span></div></div><div class=\"percent\" role=\"progressbar\" aria-label=\"Route loading\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><span class=\"pct\">00</span><small>%</small></div></div></section>",
   "<section class=\"screen ticket\" aria-label=\"Departure board concept\"><div class=\"watermark\" aria-hidden=\"true\"><img class=\"brand-logo\" src=\"\" alt=\"\"></div><div class=\"board\"><div><h1>Preparing departure.</h1><div class=\"flaps\" aria-label=\"Station counter\"></div><div class=\"board-sub\">STATION</div></div><div class=\"list\"></div></div><div class=\"bottom\"><div><div class=\"ticket-status\">LOADING STATION</div><div class=\"next\"><strong class=\"station-name\"></strong><span class=\"station-zh\"></span></div></div><div class=\"percent\" role=\"progressbar\" aria-label=\"Route loading\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><span class=\"pct\">00</span><small>%</small></div></div></section>"
 ];
@@ -19,7 +19,17 @@ export function createLoadingScreen(host,stations,logoBase){
  if(path)stations.forEach((station,i)=>{
   const p=path.getPointAtLength(length*i/(stations.length-1)),g=document.createElementNS(svgNS,'g');g.setAttribute('transform',`translate(${p.x},${p.y})`);
   g.innerHTML='<circle r="8" fill="var(--ui-paper)" stroke="var(--ui-cyan)" stroke-width="3"/>';
-  for(const [text,y,kind] of [[station.id,-32,'code'],[station.name,72,'name'],[station.zh,94,'name']]){
+  const nameLines={
+   'Hung Shui Kiu':['Hung Shui','Kiu'],
+   'Hung Shui Kiu North':['Hung Shui','Kiu North'],
+   'Ha Tsuen South':['Ha Tsuen','South'],
+   'Logistics Cluster':['Logistics','Cluster'],
+   'Industry Park':['Industry','Park']
+  }[station.name]??[station.name];
+  const labels=[[station.id,-32,'code']];
+  if(station.name!==station.id)labels.push(...nameLines.map((line,i)=>[line,54+i*28,'name']));
+  if(station.zh!==station.id)labels.push([station.zh,nameLines.length>1?109:81,'name']);
+  for(const [text,y,kind] of labels){
    const label=document.createElementNS(svgNS,'text');label.setAttribute('y',y);label.setAttribute('class',kind);label.setAttribute('text-anchor','middle');label.textContent=text;g.append(label);
   }$('#map-stops').append(g);
  });
@@ -27,7 +37,7 @@ export function createLoadingScreen(host,stations,logoBase){
   if($('.mini-route')){const stop=document.createElement('div');stop.className='mini-stop';const label=document.createElement('span');label.textContent=station.id;stop.append(label);$('.mini-route').append(stop);}
   if($('.list')){const row=document.createElement('div');row.className='row';for(const [tag,text] of [['b',station.id],['span',station.name],['i','·']]){const el=document.createElement(tag);el.textContent=text;row.append(el);}$('.list').append(row);}
  }
- if($('.flaps'))for(const c of '00/07'){const flap=document.createElement('div');flap.className='flap';flap.textContent=c;$('.flaps').append(flap);}
+ if($('.flaps'))for(const c of '00/'+String(stations.length).padStart(2,'0')){const flap=document.createElement('div');flap.className='flap';flap.textContent=c;$('.flaps').append(flap);}
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let count=0,target=0,position=0,last=null,time=0,frame=0,stopped=false;
  function draw(){
@@ -47,12 +57,12 @@ export function createLoadingScreen(host,stations,logoBase){
   const percent=Math.min(99,completed===0?0:Math.round(50+completed/total*50)),station=stations[Math.min(count,stations.length-1)];
   $('.pct').textContent=percent;$('.percent').setAttribute('aria-valuenow',percent);
   const status=$('.bottom .eyebrow,.ticket-status');status.textContent=detail;status.setAttribute('role','status');
-  $$('.station-name').forEach(el=>el.textContent=station.name);$$('.station-zh').forEach(el=>el.textContent=station.zh);
+  $$('.station-name').forEach(el=>el.textContent=station.name);$$('.station-zh').forEach(el=>el.textContent=station.zh===station.name?'':station.zh);
   if(completed<3||completed>3+stations.length){$('.bottom .station-name').textContent=completed<3?'Preparing the corridor':'Finishing setup';$('.bottom .station-zh').textContent='';}
   $$('#map-stops circle').forEach((el,i)=>el.setAttribute('fill',i<count?'var(--ui-cyan)':'var(--ui-paper)'));
   $$('.mini-stop').forEach((el,i)=>el.classList.toggle('done',i<count));
   $$('.row').forEach((el,i)=>{el.classList.toggle('current',i===count);el.querySelector('i').textContent=i<count?'✓':i===count?'←':'·';});
-  const flap=$$('.flap')[1];if(flap){flap.textContent=count;if(!reduced.matches&&count!==previousCount)flap.animate([{transform:'perspective(300px) rotateX(-60deg)'},{transform:'perspective(300px) rotateX(0deg)'}],{duration:220,easing:'ease-out'});}
+  const flaps=$$('.flap');if(flaps.length){const number=String(count).padStart(2,'0');flaps[0].textContent=number[0];flaps[1].textContent=number[1];if(!reduced.matches&&count!==previousCount)flaps[1].animate([{transform:'perspective(300px) rotateX(-60deg)'},{transform:'perspective(300px) rotateX(0deg)'}],{duration:220,easing:'ease-out'});}
   if(reduced.matches){position=target;draw();}
  }
  function stop(){stopped=true;cancelAnimationFrame(frame);}

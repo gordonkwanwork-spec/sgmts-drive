@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>LandsD × SGMTS City · 3D comparison</title>
+</head>
+<body>
+ <main>
+  <aside>
+   <header><a href="./comparison.html">SGMTS City · OZP comparison</a><h1>3D comparison</h1><p>Inspect the game against Lands Department terrain, buildings and infrastructure.</p></header>
+   <label class="field" for="area">View area</label>
+   <select id="area" aria-label="View area">
+    <option value="hsk">Hung Shui Kiu</option>
+    <option value="a2River">Hung Shui Kiu · A2 river</option>
+    <option value="hau">Ha Tsuen</option>
+    <option value="lau">Lau Fau Shan</option>
+    <option value="tsw">Tin Shui Wai · Both banks</option>
+    <option value="chung">Chung Fu · River crossing</option>
+    <option value="all">Entire corridor</option>
+   </select>
+   <fieldset><legend>Layers</legend>
+    <label><input type="checkbox" id="terrain" checked> LandsD terrain</label>
+    <label><input type="checkbox" id="satellite" checked> Satellite imagery</label>
+    <label><input type="checkbox" id="buildings" checked><i class="landsd"></i> LandsD buildings</label>
+    <label><input type="checkbox" id="infra" checked><i class="infra"></i> LandsD infrastructure</label>
+    <label><input type="checkbox" id="usedLandsD" checked><i class="used-landsd"></i> LandsD used in game</label>
+    <label><input type="checkbox" id="referenceLandsD" checked><i class="landsd"></i> LandsD reference only</label>
+    <label><input type="checkbox" id="excludedLandsD"><i class="excluded-landsd"></i> LandsD excluded or hidden</label>
+    <label><input type="checkbox" id="game" checked><i class="game"></i> Game assets and roads</label>
+    <label><input type="checkbox" id="ghost"> Show LandsD structures translucent</label>
+    <label><input type="checkbox" id="ghostGame"> Show game assets translucent</label>
+    <label><input type="checkbox" id="candidates" checked><i class="candidate"></i> Highlight possible overlaps</label>
+    <label><input type="checkbox" id="preview"> Preview hiding LandsD overlaps</label>
+   </fieldset>
+   <section aria-labelledby="inspectTitle">
+    <h2 id="inspectTitle">Inspect</h2>
+    <label class="field" for="overlapList">Overlaps in view</label>
+    <select id="overlapList"><option value="">None</option></select>
+    <p id="details" aria-live="polite">Select a red overlap area, building, bridge or terrain point.</p>
+    <button type="button" id="decision" disabled>Hide this LandsD asset</button>
+    <button type="button" id="restore" disabled>Restore this LandsD asset</button>
+    <label class="field" for="hidden">Hidden LandsD assets</label>
+    <select id="hidden" aria-label="Hidden LandsD assets"><option value="">None</option></select>
+    <button type="button" id="exportPlan">Export review decisions</button>
+   </section>
+   <footer>Contains 3D spatial data and imagery © Lands Department, HKSAR Government. Red areas show possible overlaps in plan. Buildings farther away are shown as simplified massing. Decisions are saved in this browser for review.</footer>
+  </aside>
+  <section id="viewport" aria-label="Interactive 3D comparison">
+   <div id="mapStatus" role="status">Loading sheet index…</div>
+   <button type="button" id="topView">Top view</button>
+   <div id="mapHint">WASD move · Shift boost · Space rise · Ctrl descend · Drag to orbit · Scroll to zoom</div>
+  </section>
+ </main>
+ <script type="module" src="./src/landsd-review/viewer.js"></script>
+</body>
+</html>

@@ -11,9 +11,10 @@ const places={
 };
 const ends={
  'd8-west':['hsk','ha'],'d8-east':['nai','tinHa'],'d8-south-access':['d8','nai'],'san-wai-street':['d8','san'],
+ 'd8-hillside-link':['d8','d8'],'d8-hillside-west':['d8','estate'],'d8-hillside-east':['estate','d8'],
  d7:['d8','shops'],'d7-north':['d7','estate'],'d7-south':['d7','estate'],'ra2-access':['d8','estate'],
  'yick-yuen':['d8','yick'],'station-street':['d8','station'],'tin-ha':['castle','haRoad'],'tin-ha-north':['haRoad','tin'],
- 'crossing-west':['tinHa','d8'],'crossing-east':['d8','tinHa'],'gic-access':['d8','civic'],d6:['tinHa','north'],
+ 'crossing-west':['tinHa','d8'],'crossing-east-west':['d8','d6'],'crossing-east':['d6','tinHa'],'gic-access':['d8','civic'],d6:['tinHa','north'],
  'ra1-access':['d6','estate'],'station-north':['tinHa','station'],'hatsuen-west':['ha','vehiclePark'],'hatsuen-east':['vehiclePark','ha'],
  'logistics-access':['haRoad','log'],'d3-south':['park','vehiclePark'],'d3-d1':['vehiclePark','park'],'d5-west':['haRoad','vehiclePark'],
  'd1-west':['d4','ha'],'d1-east':['ha','d4'],d4:['d1','park'],'d4-north':['d4','park'],'industry-access':['d1','park'],

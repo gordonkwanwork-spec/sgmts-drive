@@ -1,0 +1,27 @@
+:root{font:15px/1.45 system-ui,sans-serif;color:#19333d;background:#dde8ea}
+*{box-sizing:border-box}
+body{margin:0}
+main{display:grid;grid-template-columns:minmax(270px,320px) 1fr;height:100dvh}
+aside{overflow:auto;background:#f7faf9;border-right:1px solid #b8cacc;padding:24px;z-index:1}
+header a{color:#306d76;font-size:.8rem;font-weight:700;text-decoration:none}
+h1{font-size:1.8rem;letter-spacing:-.04em;line-height:1.15;margin:6px 0 12px}
+h2,legend,.field{font-size:.87rem;font-weight:700;margin:0 0 8px}
+header p,#details,footer{color:#4b626a;font-size:.86rem}
+fieldset,section{margin:18px 0 0;padding:0;border:0}
+aside section{border-top:1px solid #d3e1e0;padding-top:16px}
+aside label:not(.field){display:flex;align-items:center;gap:7px;padding:4px 0}
+.field{display:block;margin-top:11px}
+select,button{width:100%;padding:8px 9px;color:inherit;font:inherit;font-size:.87rem;background:white;border:1px solid #b8cacc;border-radius:5px}
+button{margin-top:6px;cursor:pointer;text-align:left}
+button:disabled{opacity:.45;cursor:default}
+footer{border-top:1px solid #d3e1e0;margin-top:20px;padding-top:12px;font-size:.73rem}
+i{display:inline-block;width:10px;height:10px;border-radius:2px}
+.used-landsd{background:#47826b}.excluded-landsd{background:#ca7836}.landsd{background:#d4cbbc}.infra{background:#847e70}.game{background:#4b779c}.candidate{background:#ed113c;border:1px solid #fff1f3;outline:1px solid #b51333}
+#details{white-space:pre-line}
+#viewport{position:relative;min-width:0;overflow:hidden;margin:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#mapStatus,#mapHint{position:absolute;z-index:1;background:#fffffff0;padding:7px 11px;border-radius:5px;max-width:calc(100% - 28px);font-size:.81rem;pointer-events:none}
+#mapStatus{top:14px;left:14px}#mapHint{bottom:14px;left:14px}
+#topView{position:absolute;right:14px;bottom:14px;z-index:1;width:auto;background:#fffffff0;font-weight:650}
+@media(max-width:540px){#mapHint{display:none}}
+@media(max-width:680px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 32vh}aside{grid-row:2;border-right:0;border-top:1px solid #b8cacc;padding:12px 18px}#viewport{grid-row:1}h1{font-size:1.25rem}}

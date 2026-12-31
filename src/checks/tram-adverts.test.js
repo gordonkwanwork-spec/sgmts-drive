@@ -41,6 +41,21 @@ for(const campaign of TRAM_CAMPAIGNS){
    assert.deepEqual(shader.uniforms.tramWindowRange.value.toArray(),tramWindowRange(['section_front','section_mid','section_rear'][index]));
    assert(shader.fragmentShader.includes('vTramPosition.y<=2.70')&&shader.fragmentShader.includes('vTramPosition.y<=3.13'),'Film covers the full passenger glazing and the print meets the roof');
    if(before.material.name!=='glass')assert(!mesh.material.transparent,'Body panels stay opaque');
+   else{
+    const film=mesh.children.find(n=>n.userData.tramAdvertFilm);
+    assert(film,'Each wrapped glass mesh has a dedicated print surface');
+    assert.equal(film.geometry,mesh.geometry,'The print follows its original pane, including sliding doors');
+    assert.equal(film.material.side,T.FrontSide);
+    assert.equal(film.material.transparent,false);
+    assert.equal(film.material.depthWrite,true);
+    assert.equal(film.material.opacity,1);
+    assert(shader.fragmentShader.includes('if(true && !false && windowFilm && tramInside<.5)discard'));
+    const printShader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+    film.material.onBeforeCompile(printShader);
+    assert(printShader.fragmentShader.includes('if(true && (!windowFilm || tramInside>.5))discard'));
+    assert(printShader.fragmentShader.includes('texture2D(tramPrint,printUV).rgb'));
+    assert.equal(printShader.uniforms.tramInside,tram.insideUniform);
+   }
    if(/_door_(left|right)_[01](_leaf_[ab])?$/.test(mesh.parent.name)){
     if(before.material.name==='body_white')doors++;else assert.match(before.material.name,/^(livery_|glass$|body_black$)/,'Only door panels, frames and glass carry the print');
    }

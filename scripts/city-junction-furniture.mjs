@@ -26,7 +26,7 @@ for(const side of ['L','R']){const list=lamps(side),gaps=list.slice(1).map((it,i
 const inPedestrianGap=data.items.filter(it=>it.type==='lamp_cycle'&&it.road==='cycleway'&&cycleCrossing(pose(it).s));
 data.items=data.items.filter(it=>!inPedestrianGap.includes(it));let cycleAdded=0;
 {const list=data.items.filter(it=>it.type==='lamp_cycle'&&it.road==='cycleway').sort((a,b)=>a.ch-b.ch),gaps=list.slice(1).map((it,i)=>it.ch-list[i].ch),typical=gaps.slice().sort((a,b)=>a-b)[gaps.length>>1];
- for(let i=1;i<list.length;i++){const a=list[i-1],b=list[i],gap=b.ch-a.ch;if(gap<1.7*typical||![2650,3970].some(c=>c>a.ch-30&&c<b.ch+30))continue;const m=Math.round(gap/typical);
+ for(let i=1;i<list.length;i++){const a=list[i-1],b=list[i],gap=b.ch-a.ch;if(gap<1.7*typical||![322,2650,3425,3970].some(c=>c>a.ch-30&&c<b.ch+30))continue;const m=Math.round(gap/typical);
   for(let k=1;k<m;k++){const ch=+(a.ch+gap*k/m).toFixed(3);if(cycleCrossing(fromChainage(ch)))continue;data.items.push({...a,id:`lamp_cycle-city-${Math.round(ch)}`,ch,side:k%2?a.side:b.side});cycleAdded++;}}}
 // Street lamps on every junction arm and under-viaduct road (registry roads J<c>/U<c>, param = distance along the road axis):
 // just beyond the kerb returns and near each arm end at grade; either side of the viaduct deck underneath. Arms reach over the road.

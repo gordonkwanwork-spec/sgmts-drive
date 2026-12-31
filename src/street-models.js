@@ -154,7 +154,8 @@ function locomotionClips(gltf,hip){
 export function tripoPlayer(gltf,height=1.75,name='Tripo character',baked=false){
  const group=new T.Group(),model=cloneSkinned(gltf.scene);
  model.updateMatrixWorld(true);
- const box=new T.Box3().setFromObject(model),scale=1.75/(box.max.y-box.min.y),bone=n=>model.getObjectByName('mixamorig'+n)||model.getObjectByName('mixamorig:'+n);
+ // Measuring a skinned model poses every vertex; its clones are the same size.
+ const box=gltf.scene.userData.restBox??=new T.Box3().setFromObject(model),scale=1.75/(box.max.y-box.min.y),bone=n=>model.getObjectByName('mixamorig'+n)||model.getObjectByName('mixamorig:'+n);
  if(!bone('Hips'))throw Error('Tripo character needs its Mixamo humanoid rig');
  // Exports differ in which way the rig faces (the schoolboy's is 90° off): turn the left-hip vector to −X, i.e. face −Z like the other actors.
  const left=bone('LeftUpLeg').getWorldPosition(new T.Vector3()).sub(bone('RightUpLeg').getWorldPosition(new T.Vector3()));

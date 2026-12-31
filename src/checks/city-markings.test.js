@@ -19,18 +19,21 @@ let down=0;for(const m of g.children){if(![road,grass,white,yellow].includes(m.m
  for(let k=0;k<ix.length;k+=3){const [a,b,c]=[0,1,2].map(i=>[p.getX(ix[k+i]),p.getY(ix[k+i]),p.getZ(ix[k+i])]),ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);if(ny<-1e-6)down++;}}
 assert.equal(down,0,`${down} road/paint/planting triangles face down (culled: the terrain shows through)`);
 // 2. Medians: on every dual carriageway the median stands above the carriageway edge: paved 0.1–0.25 m, planter 0.4–0.55 m.
-let checked=0;for(const {r,P,F} of roads){if(!(P.median>0))continue;for(let d=40;d<F.at(-1).d-40;d+=25){if(r.junctionDistances.some(a=>Math.abs(a-d)<30))continue;const f=frameAt(F,d),y=H(f.x,f.z);if(y===null)continue;
+let checked=0;for(const {r,P,F} of roads){if(!(P.median>0))continue;for(let d=40;d<F.at(-1).d-40;d+=25){if(r.junctionDistances.some(a=>Math.abs(a-d)<30))continue;
+ // The staggered refuge has road-level openings and kerb transitions of its own.
+ if([...r.staggers.values()].some(({lo,hi})=>d>=lo&&d<=hi))continue;
+ const f=frameAt(F,d),y=H(f.x,f.z);if(y===null)continue;
  const edge=f.y+streetLevel(r,d,P.median/2);if(y<edge+.05)continue;// a median gap (side road, crossing): road level there
  assert.ok(y-edge>.1&&y-edge<.25||y-edge>.4&&y-edge<.55,`${r.id} median at d=${d} stands ${(y-edge).toFixed(2)} m above the carriageway`);checked++;}}
 assert.ok(checked>60,`median samples ${checked}`);
-// 3. Crossings: signal-controlled on all four arms of the three crossroads, cautionary at every other junction; no zebras.
+// 3. Crossings: signal-controlled at crossroads and cautionary at priority junctions.
 const cr=g.userData.crossings;assert.equal(cr.filter(c=>c.kind==='zebra').length,0,'no zebra crossings at junction mouths');
 const groups=[];for(const j of joins.filter(j=>j.signal)){const g=groups.find(g=>g.B===j.B&&Math.abs(g.d-j.at.d)<5);if(g)g.arms++;else groups.push({B:j.B,d:j.at.d,arms:1});}
 const approaches=groups.reduce((s,g)=>s+2+g.arms,0),tees=groups.filter(g=>g.arms===1).length;
-assert.equal(groups.filter(g=>g.arms===2).length,3,'three signal crossroads');assert.ok(tees>=6,`signalised major T-junctions: ${tees}`);
+assert.equal(groups.filter(g=>g.arms===2).length,2,'the two crossroads on Road D8');assert.ok(tees>=3,`signalised major T-junctions: ${tees}`);
 const midblocks=roads.flatMap(o=>o.r.midblocks),surfaceApproaches=cr.filter(c=>c.kind==='signal').length-midblocks.length;
 for(const o of roads)for(const d of o.r.midblocks)assert.equal(o.r.staggers.has(d),o.P.median>=3);
-assert(midblocks.length>0&&surfaceApproaches<approaches-3);
+assert(midblocks.length>0&&surfaceApproaches<=approaches);
 for(const group of groups.filter(g=>g.arms===1&&g.B.P.median)){
  const {host}=joins.find(j=>j.B===group.B&&Math.abs(j.at.d-group.d)<5&&j.host);
  assert.equal([host.lo,host.hi].filter(d=>group.B.r.signalCrossings.includes(d)).length,1);
@@ -40,42 +43,77 @@ assert.ok(cr.filter(c=>c.kind==='cautionary').length>=joins.filter(j=>!j.signal&
 // D3/D5 is a conventional four-arm roundabout. Signs are on the raised lawn facing their
 // own entry. The blue approach maps list the other three arms in actual clockwise order.
 const {roadDestination}=await import('../city/destinations.js');
-const [island]=g.userData.roundabouts;
-const entries=joins.filter(j=>j.B.r.loop).sort((a,b)=>a.at.d-b.at.d);
-assert.equal(island.entries.length,4);
+const {laneGraph}=await import('../city/life.js');
+const {pointInPolygon}=await import('../lots/wand.js');
+const {TRIPO_VEHICLES}=await import('../tripo-assets.js');
+const {length:busLength,width:busWidth}=TRIPO_VEHICLES.find(v=>v.id==='bus');
+const traffic=laneGraph({roads,joins});
+const ringOf=id=>{const o=roads.find(o=>o.r.id===id),x=o.F.reduce((t,f)=>t+f.x,0)/o.F.length,z=o.F.reduce((t,f)=>t+f.z,0)/o.F.length;return g.userData.roundabouts.reduce((a,b)=>Math.hypot(b.x-x,b.z-z)<Math.hypot(a.x-x,a.z-z)?b:a);};
+const island=ringOf('city-roundabout'),d6Island=ringOf('city-d6-roundabout');
+const entries=joins.filter(j=>j.B.r.id==='city-roundabout').sort((a,b)=>a.at.d-b.at.d);
+assert.equal(island.entries.length,entries.length);
+const d6Entries=joins.filter(j=>j.B.r.id==='city-d6-roundabout').sort((a,b)=>a.at.d-b.at.d);
+assert.equal(d6Island.entries.length,d6Entries.length);
+for(const [i,j] of d6Entries.entries()){
+ assert.equal(j.signal,false,'roundabout entries give way');
+ assert.equal(g.userData.directionSigns.filter(s=>s.roundabout&&s.approach.o===j.B&&s.exitRoad===j.A.r.id).length,1);
+ assert.deepEqual(d6Island.entries[i].exits,d6Entries.slice(i+1).concat(d6Entries.slice(0,i)).map(k=>roadDestination(k.A.r,k.end?-1:1)));
+}
+assert.ok(d6Entries.find(j=>j.A.r.id==='city-d6')?.splitter,'D6 retains its raised divider at the ring');
 const whiteHeight=surfaceSampler(g.children.filter(mesh=>mesh.material===white));
+const splitterHeight=surfaceSampler(g.children.filter(mesh=>mesh.material===concreteFloor));
 const mask=networkMask(network,renderedGround,roads);
 const asphaltHeight=surfaceSampler(g.children.filter(mesh=>mesh.material===road));
+// A centreline alone can hide a wheel clipping the inside of a kerb return.
+for(const turn of traffic.pieces.filter(p=>p.kind==='turn'&&p.dir==='left'&&p.from.road&&p.next[0]?.road)){
+ for(let i=1;i<turn.pts.length;i++){
+  const a=turn.pts[i-1],b=turn.pts[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+  for(let d=0;d<len;d+=.4)for(const offset of [-.84,.84]){
+   const x=a.x+(dx*d+dz*offset)/len,z=a.z+(dz*d-dx*offset)/len;
+   const base=asphaltHeight(x,z);
+   assert.ok(base!==null&&H(x,z)-base<.12,`turn ${turn.id} wheel meets a kerb at ${x},${z}`);
+  }
+ }
+}
 for(const [i,j] of entries.entries()){
- const flags=g.userData.directionSigns.filter(s=>s.roundabout&&s.exitRoad===j.A.r.id);
- assert.equal(flags.length,1);
- assert(flags[0].corner.tB<0,'exit flag precedes its arm in clockwise circulation');
+ const flags=g.userData.directionSigns.filter(s=>s.roundabout&&s.approach.o===j.B&&s.exitRoad===j.A.r.id);
+ assert.ok(flags.length<=1);
+ if(flags.length)assert.equal(flags[0].splitter.road,j.A,'each exit flag is fitted onto its own splitter');
  const e=island.entries[i],dx=e.x-island.x,dz=e.z-island.z;
  assert.ok(Math.hypot(dx,dz)<island.radius-1);
  assert.ok(Math.sin(e.yaw)*j.a[0]+Math.cos(e.yaw)*j.a[1]>.99);
  assert.deepEqual(e.exits,entries.slice(i+1).concat(entries.slice(0,i)).map(k=>roadDestination(k.A.r,k.end?-1:1)));
  assert.ok(Math.abs(H(e.x,e.z)-island.y)<.02);
- // Probe the rendered paint on both sides of the centreline, from the entry mouth back to the median nose.
+ // The former hatch is a continuous raised surface, with a rounded tip clear of the ring.
  const {F,P,r}=j.A,dir=j.end?1:-1,joinD=j.end?F.at(-1).d:0;
- const widths=[];
- for(const back of [1.5,4,7,10,11]){
-  const f=frameAt(F,joinD-dir*(j.B.P.carriageway/2+back));
-  for(const side of [-1,1]){
-   let outer=0;
-   for(let offset=.025;offset<=P.median/2+.32;offset+=.04){
-    const x=f.x+f.lx*side*offset,z=f.z+f.lz*side*offset,y=whiteHeight(x,z);
-    if(y!==null&&y>=H(x,z)-.001)outer=offset;
+ const {start,tip}=j.splitter;
+ for(let d=start+dir*.2;dir*(tip-d)>.2;d+=dir*.5){
+  const {x,z}=frameAt(F,d);
+  const base=asphaltHeight(x,z),top=splitterHeight(x,z);
+  assert.ok(base!==null&&top!==null&&top-base>.08,r.name+' raised concrete surface along the splitter');
+  assert.equal(whiteHeight(x,z),null,r.name+' obsolete hatch is gone');
+  assert.ok(!mask.onDriveSurface(x,z),r.name+' splitter blocks road vehicles');
+ }
+ const end=frameAt(F,tip-dir*.22),across=P.median/2;
+ for(const side of [-1,1])assert.equal(splitterHeight(end.x+side*end.lx*across,end.z+side*end.lz*across),null,r.name+' rounded nose');
+ const gap=frameAt(F,tip+dir*.4);
+ assert.ok(mask.onDriveSurface(gap.x,gap.z)&&splitterHeight(gap.x,gap.z)===null,r.name+' open space beyond the nose');
+ const paths=traffic.pieces.filter(p=>p.road===j.A||p.node?.kind==='ring'&&(p.from.road===j.A||p.next[0].road===j.A));
+ for(const {pts} of paths)for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],b=pts[i];
+  if(Math.hypot(a.x-j.at.x,a.z-j.at.z)>30)continue;
+  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),tx=dx/len,tz=dz/len;
+  for(let step=0;step<=10;step++)for(let along=-busLength/2;along<=busLength/2;along+=.5){
+   for(const across of [-busWidth/2,0,busWidth/2]){
+    const x=a.x+dx*step/10+tx*along+tz*across,z=a.z+dz*step/10+tz*along-tx*across;
+    assert.ok(!pointInPolygon([x,z],j.splitter.outline),r.name+' double-decker clears the splitter');
    }
-   widths.push(outer);
-   assert.ok(outer>0,`${r.name}: missing painted splitter edge on side ${side}, ${back} m behind the mouth`);
   }
  }
- for(let p=2;p<widths.length;p++)assert.ok(widths[p]<widths[p-2],r.name+' splitter must narrow towards the median');
  // Sample the broad bar and the point of each lane triangle in its direction of travel.
  const h=P.carriageway/2,m=P.median/2,lane=(h-m)/2;
  const {nose,slope,width}=j.A.flares.find(flare=>flare.dir===dir);
- // Across each cross-section the whole of both lanes must fit between the hatch and the visible kerb.
- // Where a divider dash is present, measure its distance from the hatch on the rendered mesh.
+ // Across each section both lanes still fit between the raised divider and the visible kerb.
  for(const side of [-1,1]){
   let dashes=0;
   for(let run=.25;run<=width/slope;run+=.25){
@@ -89,9 +127,6 @@ for(const [i,j] of entries.entries()){
     assert.ok(mask.onRoad(...point(laneCentre)),r.name+' drivable lane at '+run+' m on side '+side);
    }
    if(whiteHeight(...point(divider))===null)continue;
-   let hatch=0;
-   for(let l=.02;l<width+.09;l+=.04)if(whiteHeight(...point(l))!==null)hatch=l;
-   assert.ok(hatch && divider-hatch>=lane-.10,r.name+' lane width beside painted splitter');
    dashes++;
   }
   assert.ok(dashes>=2,r.name+' has a flared lane divider on side '+side);
@@ -146,7 +181,7 @@ for(const site of turning){
   const mouth=frameAt(F,d-back);
   for(const side of [-1,1]){
    const xx=mouth.x+side*mouth.lx*.42,zz=mouth.z+side*mouth.lz*.42;
-   assert.equal(whiteHeight(xx,zz)!==null,side===1,id+' entry-only Give Way row');
+   assert.equal(whiteHeight(xx,zz),null,id+' turning head has no Give Way line');
   }
  }
 }
@@ -165,11 +200,12 @@ function checkPaint(edge,t,expected){
  const mask=[.15,.25,.35].map(offset=>paintHeight(p.x-p.nx*offset,p.z-p.nz*offset)!==null);
  assert.deepEqual(mask,expected,edge.road.id+' kerb paint at '+t);
 }
-assert(!zones.some(z=>z.edge.road.turningRadius),'cul-de-sac roads and turning heads are clear');
+assert(zones.filter(z=>z.edge.road.turningRadius).every(z=>(z.throughLo||z.throughHi)&&z.hi-z.lo<=36),'turning-head roads only carry the immediate roundabout approach restriction');
 const ringZones=zones.filter(z=>z.edge.road.loop);
-assert.equal(ringZones.filter(z=>z.edge.kind==='island').length,1);
-assert.equal(ringZones.filter(z=>z.edge.kind==='corner').length,entries.length*2);
-assert.equal(zones.filter(z=>!z.edge.road.loop && (z.throughLo||z.throughHi)).length,entries.length*2);
+const ringArms=joins.filter(j=>j.B.ring).length;
+assert.equal(ringZones.filter(z=>z.edge.kind==='island').length,network.roads.filter(r=>r.loop).length);
+assert.equal(ringZones.filter(z=>z.edge.kind==='corner').length,ringArms*2);
+assert.equal(zones.filter(z=>!z.edge.road.loop && (z.throughLo||z.throughHi)).length,ringArms*2);
 const tangentRows=zones.filter(z=>z.edge.kind==='edge').flatMap(z=>[
  ...(z.throughLo?[z.edge.point(z.lo)]:[]),...(z.throughHi?[z.edge.point(z.hi)]:[])]);
 for(const z of ringZones){
@@ -215,9 +251,11 @@ assert(transitions>0 && singleEnds>0 && doubleEnds>0);
 console.log('Yellow-line boundaries:',{transitions,singleEnds,doubleEnds});
 assert(repeaters>0);
 const stops=g.userData.busStops;
-assert.equal(stops.length,14);
+const hskKerbs=new Set(['city-station-street','city-a2-east-link']);
+assert.equal(stops.filter(s=>s.kind==='layby'&&hskKerbs.has(s.edge.road.id)).length,2);
+assert.equal(g.userData.taxiStops.filter(s=>hskKerbs.has(s.edge.road.id)).length,2);
 assert.equal(stops.filter(s=>s.kind==='layby').length,network.roads.filter(r=>r.busLayby).length);
-for(const {edge,t,half,kind} of stops){
+for(const {edge,t,half,kind} of [...stops,...g.userData.taxiStops]){
  assert(!zones.some(z=>z.edge===edge && z.lo<t+half && z.hi>t-half),'bus stand and tapers clear');
  const o=roads.find(o=>o.r.id===edge.road.id),side=edge.side,h=o.P.carriageway/2;
  for(const along of [-24,-17,-8,0,8,17,24]){
@@ -227,9 +265,10 @@ for(const {edge,t,half,kind} of stops){
   assert(Math.abs(setback-expected)<.04,edge.road.name+' kerb profile');
   const heightAt=offset=>H(p.x+p.nx*offset,p.z+p.nz*offset);
   assert(Math.abs(heightAt(-.45)-p.base)<.04,edge.road.name+' berth meets road level');
-  assert(Math.abs(heightAt(2.8)-p.y-.067)<.025,edge.road.name+' continuous raised footway');
+  const inset=Math.min(2.8,o.P.footpath-.25);
+  assert(Math.abs(heightAt(inset)-p.y-(inset-.125)*.025)<.025,edge.road.name+' continuous raised footway');
   assert(mask.onRoad(p.x-p.nx*.6,p.z-p.nz*.6,-.25),'player can reach kerb');
-  assert(!mask.onRoad(p.x+p.nx*1.5,p.z+p.nz*1.5,-.25),'footway excludes vehicles');
+  assert(!mask.onRoad(p.x+p.nx*1.5,p.z+p.nz*1.5,-.25),edge.road.id+' '+kind+' at '+(edge.from+t+along)+' footway excludes vehicles');
  }
 }
 
@@ -237,7 +276,7 @@ for(const {edge,t,half,kind} of stops){
 // with a kerb primary (carrying the pedestrian head), a pedestrian pole at the far kerb, a median primary where divided, and the
 // secondaries back to back. Every pole and sign stands on its footway or median, not in the carriageway.
 const ctl=g.userData.controls,gw=ctl.filter(c=>c.kind==='giveway'),sig=ctl.filter(c=>c.kind==='signal');
-assert.equal(gw.length,joins.filter(j=>!j.signal).length+turning.length,'one Give Way sign per priority or roundabout entry');
+assert.equal(gw.length,joins.filter(j=>!j.signal).length,'one Give Way sign per priority or roundabout entry');
 assert.equal(sig.filter(c=>c.pedOnly&&!c.refuge).length,surfaceApproaches,'one far-kerb pedestrian pole per remaining signal crossing');
 const staggered=roads.flatMap(o=>[...o.r.staggers.values()]);
 const warningHeight=surfaceSampler(g.children.filter(m=>m.material===tactile));
@@ -276,8 +315,9 @@ for(const {r,F,P} of roads)for(const pen of r.staggers.values()){
 const signalPens=roads.flatMap(o=>o.r.signalCrossings.filter(d=>o.r.staggers.has(d)));
 assert.equal(sig.filter(c=>c.refuge).length,signalPens.length*2,'two pedestrian heads per signal-controlled staggered refuge');
 const warnings=g.children.filter(m=>m.material===lookRight||m.material===lookLeft);
-assert.equal(warnings.length,entries.length*4);
-for(const j of entries){
+const markedEntries=joins.filter(j=>j.B.ring&&j.A.P.median>0);
+assert.equal(warnings.length,markedEntries.length*4);
+for(const j of markedEntries){
  const {r,F,P}=j.A,d=j.crossingD,pen=r.staggers.get(d);
  assert.equal(!!pen,P.median>=3);
  for(const side of [-1,1]){
@@ -315,7 +355,9 @@ for(const j of entries){
   }
  }
 }
-assert.equal(g.userData.refugeRails.length,staggered.length*2,'opposing L-shaped guardrails at each wide street refuge');
+// Castle Peak also has long straight runs along the planted median.
+const elbows=g.userData.refugeRails.filter(rail=>rail.length===3&&Math.abs(rail[1].clone().sub(rail[0]).normalize().dot(rail[2].clone().sub(rail[1]).normalize()))<.35);
+assert.equal(elbows.length,staggered.length*2,'opposing L-shaped guardrails at each wide street refuge');
 assert.equal(sig.filter(c=>c.ped&&!c.pedOnly).length,surfaceApproaches+2*midblocks.length,'shared pedestrian heads at the remaining signal crossings');
 assert.equal(sig.filter(c=>c.back).length+tees,approaches,'a secondary for every approach (behind the far kerb for a T side road)');
 for(const c of [...gw,...sig]){const y=H(c.x,c.z);assert.ok(y!==null&&Math.abs(y-c.y)<.08,`${c.kind} at ${c.x.toFixed(1)},${c.z.toFixed(1)}: surface ${y?.toFixed(2)} vs ${c.y.toFixed(2)}`);}

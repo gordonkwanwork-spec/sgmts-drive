@@ -6,7 +6,7 @@ const ctx2d=new Proxy({},{get:(_,k)=>k==='measureText'?()=>({width:0}):k==='crea
 globalThis.document??={createElement:()=>({getContext:()=>ctx2d,width:0,height:0})};
 
 const {CANOPY_SPECIES,canopyMaterial,canopyTreeAssets,pickCanopySpecies,setCanopyTreesNight,treeHash}=await import('../street/canopy-trees.js');
-const {buildLots,lotMaterials,nightMaterials}=await import('../lots/massing.js');
+const {buildLots,massingParts,lotMaterials,nightMaterials}=await import('../lots/massing.js');
 
 // 1. Species catalog invariants.
 assert.equal(CANOPY_SPECIES.length,6,'expected 6 Image-1 canopy tree variations');
@@ -79,5 +79,15 @@ for(const m of vegMeshes){
  }
 }
 assert(crownMats.size>=4,`expected multiple canopy variations across built lots (got ${crownMats.size})`);
+
+// A planted parcel has tight groves and open gaps without rows returning on reload.
+const meadow={id:'grove-regression',zone:'GB',poly:[[0,0],[216,0],[216,216],[0,216]]};
+const plantingContext={ground:()=>0,allowed:()=>true};
+const {trees}=massingParts(meadow,plantingContext);
+assert.deepEqual(trees,massingParts(meadow,plantingContext).trees);
+const patches=new Array(36).fill(0);
+for(const {x,z} of trees)patches[6*Math.floor(z/36)+Math.floor(x/36)]++;
+assert(Math.max(...patches)>=18&&patches.includes(0),'green belt has dense groves and clearings');
+assert(trees.some((t,i)=>trees.slice(i+1).some(u=>Math.hypot(t.x-u.x,t.z-u.z)<6)),'tree clusters break the old planting interval');
 
 console.log(`Canopy trees test passed: ${CANOPY_SPECIES.length} variations, ${vegMeshes.length} lot vegetation batches, ${crownMats.size} crown variations, night toggle & exclusion verified.`);

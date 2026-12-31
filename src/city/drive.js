@@ -14,7 +14,7 @@ export function carFits(car,world,from){
   if(!world.drivable(x,z)||world.blocked?.(x,z,.22))return false;
   if(from&&world.height){
    const [px,pz]=localPoint(from,lateral,along);
-   if(world.height(x,z)-world.height(px,pz)>CAR.kerb)return false;
+   if(world.height(x,z,from.y)-world.height(px,pz,from.y)>CAR.kerb)return false;
   }
  }
  return true;
@@ -45,7 +45,7 @@ export function stepCar(car,input,dt,world){
 // Four tyre contact heights drive the same damped springs as the street sandbox.
 export function updateRide(car,height,dt){
  const w=car.width*.37,l=(car.wheelbase??CAR.wheelbase)/2;
- const heights=[[-w,-l],[w,-l],[-w,l],[w,l]].map(([x,z])=>height(...localPoint(car,x,z)));
+ const heights=[[-w,-l],[w,-l],[-w,l],[w,l]].map(([x,z])=>height(...localPoint(car,x,z),car.y));
  const [fl,fr,rl,rr]=heights,target={y:(fl+fr+rl+rr)/4,p:Math.atan((fl+fr-rl-rr)/(4*l)),r:Math.atan((fr+rr-fl-rl)/(4*w))};
  if(!dt||!car.ride){car.ride={...target,vy:0,vp:0,vr:0};}
  else{

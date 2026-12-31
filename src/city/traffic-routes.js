@@ -7,8 +7,8 @@ import {frames,streetHeight} from '../street/network.js';
 import {crossingY} from './crossings.js';
 
 const LANE=3.65;
-export function crossingRoutes(network){const roads=network?.roads||[],routes=[];
- for(const j of [...JUNCTIONS,...UNDERPASSES]){const g=crossingGeometry(j),{C,u}=g;
+export function crossingRoutes(network,crossingAllowed=()=>true){const roads=network?.roads||[],routes=[];
+ for(const j of [...JUNCTIONS,...UNDERPASSES].filter(crossingAllowed)){const g=crossingGeometry(j),{C,u}=g;
   // Network road leaving arm σ, as points from its tie outwards.
   const arm=σ=>{const r=roads.find(r=>r.tie?.junction===j.c&&r.tie.side===σ);return r?frames(r).filter(f=>f.d<=260).filter((f,i,F)=>i%3===0||i===F.length-1).map(f=>({x:f.x,z:f.z})):[];};// control-centre routes: the first 260 m of each arm
   for(const σ of [1,-1]){// travelling from arm σ to arm −σ (direction −σ·u)

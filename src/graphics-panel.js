@@ -2,12 +2,13 @@
 // cinematic pass, plus a performance overlay whose metrics are switched on and off one by one. Settings persist ('sgmts-gfx').
 // "Auto" leaves the adaptive-resolution governor in charge of that setting; a fixed value overrides it.
 import {readSetting,writeSetting} from './settings.js';
+import {EFFECTS} from './look-trial.js';
 
 export const METRICS=[['fps','FPS'],['frame','Frame time'],['cpu','CPU time per frame'],['calls','Draw calls'],['tris','Triangles'],['res','Render resolution'],['mem','Geometries / textures'],['gov','Auto quality (governor)']];
 const SHADOWS=[['auto','Auto'],['0','Off'],['1024','Low'],['2048','Medium'],['4096','High']];
-export const DEFAULTS={scale:'auto',shadow:'auto',far:'auto',bloom:true,post:true,overlay:false,metrics:Object.fromEntries(METRICS.map(([k],i)=>[k,i<4]))};
+export const DEFAULTS={scale:'auto',shadow:'auto',far:'auto',bloom:true,post:true,satellite:true,overlay:false,fx:Object.fromEntries(EFFECTS.map(([k])=>[k,true])),metrics:Object.fromEntries(METRICS.map(([k],i)=>[k,i<4]))};
 
-export function loadGraphics(){try{const s=JSON.parse(readSetting('sgmts-gfx','{}'));return {...DEFAULTS,...s,metrics:{...DEFAULTS.metrics,...s.metrics}};}catch{return {...DEFAULTS,metrics:{...DEFAULTS.metrics}};}}
+export function loadGraphics(){try{const s=JSON.parse(readSetting('sgmts-gfx','{}'));return {...DEFAULTS,...s,fx:{...DEFAULTS.fx,...s.fx},metrics:{...DEFAULTS.metrics,...s.metrics}};}catch{return {...DEFAULTS,fx:{...DEFAULTS.fx},metrics:{...DEFAULTS.metrics}};}}
 
 // host: {getPreset() → 'smooth'|'cinematic', setPreset(p), apply(settings)} — apply pushes every setting into the renderer.
 export function createGraphicsPanel(host){
@@ -20,6 +21,8 @@ export function createGraphicsPanel(host){
   <div class="gfx-row"><span>Sun shadows</span><div class="gfx-chips" data-group="shadow">${SHADOWS.map(([v,l])=>`<button data-shadow="${v}">${l}</button>`).join('')}</div></div>
   <label class="gfx-check"><input type="checkbox" data-flag="bloom"> Bloom (glow) · Cinematic only</label>
   <label class="gfx-check"><input type="checkbox" data-flag="post"> Sun shafts, ambient occlusion and colour grade · Cinematic only</label>
+  ${host.satelliteAvailable?'<label class="gfx-check"><input type="checkbox" data-flag="satellite"> Satellite imagery</label>':''}
+  ${host.trial?`<h4>On trial at A3 · Hung Shui Kiu North</h4>${EFFECTS.map(([k,l])=>`<label class="gfx-check"><input type="checkbox" data-fx="${k}"> ${l}</label>`).join('')}`:''}
   <h4>Performance overlay</h4><label class="gfx-check"><input type="checkbox" data-flag="overlay"> Show performance stats</label>
   <div class="gfx-metrics">${METRICS.map(([k,l])=>`<label class="gfx-check"><input type="checkbox" data-metric="${k}"> ${l}</label>`).join('')}</div>`;
  const stats=document.createElement('div');stats.id='perf-stats';stats.hidden=true;
@@ -31,6 +34,7 @@ export function createGraphicsPanel(host){
   for(const key of ['scale','far']){const auto=g[key]==='auto',r=$(`[data-key=${key}]`);$(`[data-auto=${key}]`).checked=auto;r.disabled=auto;if(!auto)r.value=g[key];
    $(`[data-out=${key}]`).textContent=auto?'auto':key==='scale'?(+g[key]).toFixed(2)+'×':g[key]+' m';}
   for(const c of $$('[data-flag]'))c.checked=!!g[c.dataset.flag];
+  for(const c of $$('[data-fx]'))c.checked=!!g.fx[c.dataset.fx];
   for(const c of $$('[data-metric]')){c.checked=!!g.metrics[c.dataset.metric];c.disabled=!g.overlay;}
   stats.hidden=!g.overlay;}
  panel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
@@ -41,6 +45,7 @@ export function createGraphicsPanel(host){
   if(t.dataset.key)g[t.dataset.key]=+t.value;
   if(t.dataset.auto)g[t.dataset.auto]=t.checked?'auto':+$(`[data-key=${t.dataset.auto}]`).value;
   if(t.dataset.flag)g[t.dataset.flag]=t.checked;
+  if(t.dataset.fx)g.fx[t.dataset.fx]=t.checked;
   if(t.dataset.metric)g.metrics[t.dataset.metric]=t.checked;
   save();sync();});
  // Performance overlay: frame intervals and CPU time averaged over half a second; renderer counters from the last frame.

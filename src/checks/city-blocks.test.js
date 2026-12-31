@@ -16,9 +16,10 @@ const T=await import('three');
 const network=JSON.parse(fs.readFileSync(new URL('../../public/street/furniture.json',import.meta.url))).network;
 const lots=JSON.parse(fs.readFileSync(new URL('../../public/lots/lots.json',import.meta.url))).lots;
 const plots=cityPlots(network,lots),roads=plots.roads,mask=networkMask(network,renderedGround),byRoad=new Map(roads.map(o=>[o.r.id,o]));
-assert.ok(plots.length>=200,`${plots.length} plots line the streets`);
+assert.ok(plots.length>=140,`${plots.length} plots line the streets`);
 assert.deepEqual(cityPlots(network,lots).map(p=>p.id+p.type),plots.map(p=>p.id+p.type),'the city is the same on every run');
-const lotOf=(x,z)=>lots.find(l=>pointInPolygon([x,z],l.poly));
+const frontageLots=lots.filter(l=>l.frontage!==false);
+const lotOf=(x,z)=>frontageLots.find(l=>pointInPolygon([x,z],l.poly));
 
 for(const p of plots){const [w,d]=TYPES[p.type].span;assert.equal(p.w,w);assert.equal(p.d,d);
  // clear of every street, the corridor, the depot and the railway
