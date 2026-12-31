@@ -1,5 +1,5 @@
 import {routeDistance,trimSurvey} from './street/drive-visibility.js';
-import {cabSchedule,renderViews} from './view-schedule.js';
+import {cabSchedule,detailCull,renderViews} from './view-schedule.js';
 import {createRain,lightWindows,roadReflections} from './street/weather-effects.js';
 import {promenadePose,riverFrames} from './a2-river.js';
 import {freezeStatic,skipWhenHidden} from './scene-freeze.js';
@@ -135,7 +135,8 @@ const routeMap=Array.from({length:Math.ceil(LENGTH/12)+1},(_,i)=>sample(Math.min
 const rampMap=phase2?Array.from({length:Math.ceil(TIN_YING_RAMP.length/12)+1},(_,i)=>TIN_YING_RAMP.sample(i*12)):[];
 const nearestStation=s=>phase2?STOPS.reduce((best,st,i)=>Math.abs(st.s-s)<Math.abs(STOPS[best].s-s)?i:best,0):baseNearestStation(s);
 const branchHold=(s,dir,participants,self)=>phase2?phase2Hold(s,dir,participants,self):null;
-const phase2Speed=(s,dir=1)=>phase2&&s>BASE_LENGTH?Math.min(40/3.6,Math.sqrt(.72*curveRadius(s)),Math.sqrt(.5*laneRadius(s,dir))):phase2?Math.max(4.5,Math.sqrt(.9*laneRadius(s,dir))):Infinity;
+const bendSpeeds=new Map(),phase2Speed=(s,dir=1)=>{const k=Math.round(s/2)*dir+(dir>0?0:-1e5);let v=bendSpeeds.get(k);if(v===undefined)bendSpeeds.set(k,v=bendSpeed(Math.round(s/2)*2,dir));return v;};// the bends never change: each two metres is worked out once
+const bendSpeed=(s,dir)=>phase2&&s>BASE_LENGTH?Math.min(40/3.6,Math.sqrt(.72*curveRadius(s)),Math.sqrt(.5*laneRadius(s,dir))):phase2?Math.max(4.5,Math.sqrt(.9*laneRadius(s,dir))):Infinity;
 // The speed to hold now so that every bend and lane change of the next 60 m is taken gently, braking no harder than 0.7 m/s².
 const speedAhead=(s,dir=1)=>{let v=Infinity;if(phase2)for(let d=0;d<=60;d+=6)v=Math.min(v,Math.sqrt(phase2Speed(s+dir*d,dir)**2+1.4*d));return v;};
 let extensionWorld,extensionStations,westernTerrain,corridorWeather;
@@ -255,7 +256,10 @@ function applySatelliteImagery(visible,root){
  }
 }
 let gfx=null,shadowTick=0,shadowForce=true,sunMovedSinceShadow=false,lastCpu=0;
-function shadowMap(size){shadowForce=true;sun.castShadow=state.condition!=='night'&&size>0&&governor.shed<3;if(size>0&&sun.shadow.mapSize.x!==size){sun.shadow.mapSize.setScalar(size);sun.shadow.map?.dispose();sun.shadow.map=null;}}
+// `castShadow` is compiled into every material: turning it off on the move rebuilt some 40 of them, seconds of stall on a phone. At night, and when
+// the governor gives shadows up, they fade to nothing and are not redrawn instead. Only the Graphics panel's own Off really removes them.
+function sunShadow(on){sun.castShadow=on;sun.shadow.intensity=state.condition!=='night'&&governor.shed<3?1:0;}
+function shadowMap(size){shadowForce=true;sunShadow(size>0);if(size>0&&sun.shadow.mapSize.x!==size){sun.shadow.mapSize.setScalar(size);sun.shadow.map?.dispose();sun.shadow.map=null;}}
 function setGraphics(cinematic,g=gfx?.settings){atmosphere.setCinematic(cinematic);const s=g?.shadow;shadowMap(s==null||s==='auto'?shadowSize(cinematic):s);}
 setGraphics(cinematicGraphics);renderer.info.autoReset=false;// the performance overlay counts every pass of a frame
 if(corridorWorld&&!mobile)placeTrial(sample(STOPS[TRIAL_STOP].s));// phones: no trial
@@ -816,7 +820,7 @@ function makeStopMarkers(){const cjk='"PingFang HK","Noto Sans CJK TC","Microsof
 }
 
 const headlights=[-1,1].map(side=>{const light=new T.SpotLight(0xe5efff,0,65,.4,.6,1.5);light.userData.side=side;scene.add(light,light.target);return light;});
-function weather(){const rain=state.condition==='rain',night=state.condition==='night';streetLightTick=0;peopleGlowTick=0;atmosphere.setCondition(state.condition);corridorWeather?.(rain);facadeLighting?.(night);shadowForce=true;sun.castShadow=!night&&gfx.settings.shadow!==0&&governor.shed<3;// moonlight (0.12) shadows are barely visible but re-render the whole scene into a 4096² map every frame
+function weather(){const rain=state.condition==='rain',night=state.condition==='night';streetLightTick=0;peopleGlowTick=0;atmosphere.setCondition(state.condition);corridorWeather?.(rain);facadeLighting?.(night);shadowForce=true;sunShadow(gfx.settings.shadow!==0);// moonlight (0.12) shadows are barely visible but re-render the whole scene into a 4096² map every frame
  environment.weather(rain);environment.setNight(night);extensionWorld?.night(night);extensionStations?.night(night);lightVillageWindows(villageHouses,night);scene.userData.nightLights=treeNight.value=tramNight.value=night?1:0;trafficLights(night);railway?.setNight(night);environment.markingMaterial.emissive.set(0xece8d3);environment.markingMaterial.emissiveIntensity=night?.22:0;for(const m of environment.nightMaterials){m.emissive.copy(m.color);m.emissiveIntensity=night?.8:0;}environment.materials.lamp.emissiveIntensity=night?2.4:0;setInteriorLighting(night);setBillboardLighting(scene,night);for(const actor of [...traffic,...cyclists,...(playerCar.group?[playerCar]:[])])actor.group.traverse(n=>{if(!n.isMesh)return;const mn=n.material?.name;if(['light','red'].includes(mn)){n.material.emissive.copy(n.material.color);n.material.emissiveIntensity=night?4:.35;}else if(mn==='minibus_cabin'||mn==='minibus_sign'){n.material.emissiveIntensity=night?1.8:.50;}});scene.traverse(n=>{if(n.isLight&&n!==sun&&n!==ambient&&!n.userData.daylight){if(!night)n.intensity=0;n.visible=night&&n.name!=='Tuen Ma headlight beam';}});$('#night').textContent=night?'Scene: Day':'Scene: Night';}
 function setInteriorLighting(night){for(const tram of [vehicle,...ai,...depotVehicles].filter(Boolean)){const level=tram.isDepot?.18:1.35;for(const section of tram.sections)section.traverse(n=>{if(n.name==='Passenger ceiling light')n.intensity=night?6*level:0;if(n.name==='Interior ceiling LED'){n.visible=night;n.material.color.setHex(tram.isDepot?0x625f58:0xfff0da);}if(n.name==='Interior light spill')n.visible=night&&!tram.isDepot;if(!n.isMesh||!n.material?.emissive||n.material.userData.kit)return;const m=n.material;if(m.name==='glass'){m.transparent=true;m.opacity=night?.32:.92;m.depthWrite=false;m.emissive.set(night?0x8b9b8d:0);m.emissiveIntensity=night?.15*level:0;}else if(m.name==='cabin_led'){m.emissive.set(0xffeed5);m.emissiveIntensity=night?3*level:0;}else if(!['light','red','led_orange'].includes(m.name)&&!m.name.startsWith('btn_')&&!n.name.startsWith('cab_display')){m.emissive.copy(m.color);const saloon=n.parent?.name.startsWith('passenger_interior');m.emissiveIntensity=(night?(saloon?.39:m.name==='blue'||m.name==='yellow'?.39:.048):saloon?.14:0)*level;/* saloon lights stay on by day */}});}
  for(const station of stations.slice(0,BASE_STOPS.length))station.root.traverse(n=>{if(n.name==='Station canopy LED')n.visible=night;if(n.isMesh&&n.material?.emissive&&n.material.name!=='light'&&!n.name.startsWith('Billboard')){n.material.emissive.copy(n.material.color);n.material.emissiveIntensity=night?(n.material.name.startsWith('sign_text')?1.8:.12):(n.material.name.startsWith('sign_text')?.25:0);}});
@@ -1329,13 +1333,24 @@ function drawCabScreen(kind){const t=cabScreen(kind),x=t.image.getContext('2d');
  t.needsUpdate=true;}
 // Live cab monitors (cockpit view only): rear-left and rear-right cameras on the A-pillar screens, and the platform camera on the CCTV screen.
 // One small render target per feed, one feed redrawn per frame (so each runs at a third of the frame rate), shadows left as they are.
-const FEED_SIZE=[320,200],feedTargets=[0,1,2].map(()=>{const t=new T.WebGLRenderTarget(FEED_SIZE[0],FEED_SIZE[1]);t.texture.colorSpace=T.SRGBColorSpace;t.texture.repeat.set(1,-1);t.texture.offset.set(0,1);return t;}),
+const FEED_SIZE=[320,200],feedTargets=[0,1,2].map(()=>{const t=new T.WebGLRenderTarget(FEED_SIZE[0],FEED_SIZE[1]);t.texture.colorSpace=T.SRGBColorSpace;t.texture.repeat.set(1,-1);
+ t.texture.offset.set(0,1);return t;}),
  FEED_MAP={mirror_l:feedTargets[0].texture,mirror_r:feedTargets[1].texture,cctv:feedTargets[2].texture},feedCamera=new T.PerspectiveCamera(70,FEED_SIZE[0]/FEED_SIZE[1],.3,140);
 feedCamera.userData.isFeed=true;
+// The feeds are drawn the way the main view is, or every material would be compiled a second time, on the move, for them alone: seconds of stall on a
+// phone. In Smooth that is straight to screen colours (three treats an XR target so), which `isVideoTexture` tells the display to decode; in
+// Cinematic it is linear, like the composer's own buffers.
+let feedsDirect=null;
+function matchFeeds(direct){
+ if(direct===feedsDirect)return;feedsDirect=direct;
+ for(const t of feedTargets){t.dispose();t.isXRRenderTarget=t.texture.isVideoTexture=direct;t.texture.internalFormat=direct?'RGBA8':null;t.texture.update=()=>{};}
+ for(const display of vehicle.cabDisplays)display.material.needsUpdate=true;
+}
 let feedTurn=0,cockpitWheel=0,cabGlassKey='',cabSpeedKey='';const UP_Y=new T.Vector3(0,1,0),feedQ=new T.Quaternion(),_feedDir=new T.Vector3(),_feedLeft=new T.Vector3(),_feedPos=new T.Vector3(),_feedAt=new T.Vector3();
-const feedDue=cabSchedule();
+const feedDue=cabSchedule(mobile?9:0);
 const cockpitLive=()=>state.screen==='driving'&&state.cam===1&&state.avatar==='drive'&&state.mode!=='free'&&state.mode!=='control';
 function renderFeed(){
+ matchFeeds(!atmosphere.cinematic);
  const g=vehicle.sections[0],p=g.position,dir=_feedDir.set(0,0,vehicle.flipped?1:-1).applyQuaternion(g.quaternion),left=_feedLeft.set(-1,0,0).applyQuaternion(g.quaternion),i=feedTurn++%3,pos=_feedPos,at=_feedAt;
  if(i<2){const side=i===0?1:-1;// A-pillar cameras look back along the flank
   pos.copy(p).addScaledVector(left,side*1.5).addScaledVector(dir,3);pos.y+=2.8;at.copy(pos).addScaledVector(dir,-30).addScaledVector(left,side*5);at.y-=1.2;feedCamera.fov=70;}
@@ -1358,7 +1373,8 @@ function renderFeed(){
 }
 // The steering wheel follows the real front-axle angle (key steering and lane guidance alike), every frame.
 function updateWheel(){cockpitWheel+=((state.wheelAngle||0)-cockpitWheel)*.25;for(const {node,base} of vehicle.steering)node.quaternion.copy(base).multiply(feedQ.setFromAxisAngle(UP_Y,-cockpitWheel*4.5));}
-function updateCockpit(){if(!vehicle)return;const inside=state.screen==='driving'&&state.cam===1&&state.mode!=='free',glassKey=inside?'in':scene.userData.nightLights?'night':'day',glassOp=inside?.035:.40;if(glassKey!==cabGlassKey||vehicle.glazing[0]?.material.opacity!==glassOp){cabGlassKey=glassKey;for(const glass of vehicle.glazing)glass.material.opacity=glassOp;}{const hmiKey=[state.door>.1,state.park,Math.round(state.battery),state.guide,state.doorSide].join();if(hmiKey!==cabHmiKey){cabHmiKey=hmiKey;drawCabScreen('hmi');}}for(const display of vehicle.cabDisplays){const kind=display.name.match(/cab_display_(speed|hmi|cctv|mirror_[lr])/)?.[1]||'speed',map=kind==='speed'?cabTexture:FEED_MAP[kind]||cabScreen(kind);if(display.material.map!==map){display.material.map=map;display.material.color.set(0xffffff);display.material.emissive.set(0xffffff);display.material.emissiveMap=map;display.material.emissiveIntensity=.65;display.material.needsUpdate=true;}}const speedKey=[Math.round(Math.abs(state.v)*3.6),state.door>.1,Math.round(state.battery),state.park].join();if(!cabSpeedKey||(inside&&speedKey!==cabSpeedKey)){cabSpeedKey=speedKey;const x=cabDisplay.getContext('2d');x.fillStyle='#0e2028';x.fillRect(0,0,512,320);x.strokeStyle='#6bb9c6';x.lineWidth=8;x.beginPath();x.arc(160,166,114,Math.PI*.75,Math.PI*2.25);x.stroke();x.fillStyle='#d7f3e7';x.font='84px sans-serif';x.textAlign='center';x.fillText(Math.round(Math.abs(state.v)*3.6),160,192);x.font='26px sans-serif';x.fillText('km/h',160,240);x.textAlign='left';x.fillText('SGMTS',314,64);x.fillText(state.door>.1?'DOORS OPEN':'DOORS LOCK',296,130);x.fillText('BAT '+state.battery.toFixed(0)+'%',296,188);x.fillText(state.park?'BRAKE ON':'READY',296,244);cabTexture.needsUpdate=true;}for(const wheel of vehicle.steering){wheel.node.quaternion.copy(wheel.base);wheel.node.rotateZ(-state.steer*.5);}}
+function updateCockpit(){if(!vehicle)return;const inside=state.screen==='driving'&&state.cam===1&&state.mode!=='free',glassKey=inside?'in':scene.userData.nightLights?'night':'day',glassOp=inside?.035:.40;if(glassKey!==cabGlassKey||vehicle.glazing[0]?.material.opacity!==glassOp){cabGlassKey=glassKey;for(const glass of vehicle.glazing)glass.material.opacity=glassOp;}{const hmiKey=[state.door>.1,state.park,Math.round(state.battery),state.guide,state.doorSide].join();if(hmiKey!==cabHmiKey){cabHmiKey=hmiKey;drawCabScreen('hmi');}}for(const display of vehicle.cabDisplays){const kind=display.name.match(/cab_display_(speed|hmi|cctv|mirror_[lr])/)?.[1]||'speed',map=kind==='speed'?cabTexture:FEED_MAP[kind]||cabScreen(kind);if(display.material.map!==map&&FEED_MAP[kind])display.material=new T.MeshBasicMaterial({map,toneMapped:false});// its picture is finished: no second light or tone on it
+  else if(display.material.map!==map){display.material.map=map;display.material.color.set(0xffffff);display.material.emissive.set(0xffffff);display.material.emissiveMap=map;display.material.emissiveIntensity=.65;display.material.needsUpdate=true;}}const speedKey=[Math.round(Math.abs(state.v)*3.6),state.door>.1,Math.round(state.battery),state.park].join();if(!cabSpeedKey||(inside&&speedKey!==cabSpeedKey)){cabSpeedKey=speedKey;const x=cabDisplay.getContext('2d');x.fillStyle='#0e2028';x.fillRect(0,0,512,320);x.strokeStyle='#6bb9c6';x.lineWidth=8;x.beginPath();x.arc(160,166,114,Math.PI*.75,Math.PI*2.25);x.stroke();x.fillStyle='#d7f3e7';x.font='84px sans-serif';x.textAlign='center';x.fillText(Math.round(Math.abs(state.v)*3.6),160,192);x.font='26px sans-serif';x.fillText('km/h',160,240);x.textAlign='left';x.fillText('SGMTS',314,64);x.fillText(state.door>.1?'DOORS OPEN':'DOORS LOCK',296,130);x.fillText('BAT '+state.battery.toFixed(0)+'%',296,188);x.fillText(state.park?'BRAKE ON':'READY',296,244);cabTexture.needsUpdate=true;}for(const wheel of vehicle.steering){wheel.node.quaternion.copy(wheel.base);wheel.node.rotateZ(-state.steer*.5);}}
 const camPos=new T.Vector3(),look=new T.Vector3();let firstCamera=true;
 const orbit={yaw:0,pitch:0,zoom:1};let drag=null,carMouseLook=false;
 function resetOrbit(){orbit.yaw=state.avatar==='foot'?player.heading:0;orbit.pitch=0;orbit.zoom=1;player.walkInput=null;}
@@ -2109,7 +2125,7 @@ async function boot(){try{let loaded=0;
  // Render the title's actual camera view behind the film, including its first shader compilation. Someone who has already
  // chosen Begin is waiting on the loader and goes straight on.
  let waiting=state.screen;state.screen='menu';
- const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');
+ const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');if(mobile)farDetail=detailCull(scene);
  waiting=state.screen;state.screen='menu';
  frame(performance.now());
  state.screen=waiting;
@@ -2166,14 +2182,16 @@ async function boot(){try{let loaded=0;
 // ponytail: phone GPU budget. People (contact blob under each) and instanced beds (trees, railings, ramp trucks) stop casting into the shadow pass,
 // and the shadow map refreshes every other frame. Phones and slow devices also shed resolution: the governor lowers the pixel ratio while frames stay slow.
 if(mobile)autoFullscreen(()=>toast('Tip · Share ▸ Add to Home Screen for full screen · 加到主畫面可全螢幕',7));
-function tuneShadows(){renderer.shadowMap.autoUpdate=false;scene.traverse(n=>{if(n.isSkinnedMesh||(mobile&&n.isInstancedMesh)||/^railing plate /.test(n.name))n.castShadow=false;});}
+function tuneShadows(){renderer.shadowMap.autoUpdate=false;scene.traverse(n=>{if(n.isSkinnedMesh||(mobile&&n.isInstancedMesh)||/^railing plate /.test(n.name))n.castShadow=false;
+ // Nothing hangs on the characters' bones, yet every view walked all 2,700 of them. Hidden, they still move their figure.
+ if(n.isBone&&!n.parent?.isBone){let bare=true;n.traverse(k=>{if(!k.isBone)bare=false;});if(bare)n.visible=false;}});}
 // Apply the governor's verdict: pixel ratio, then scenery distance and shadows as it sheds load.
 function applyGovernor(){
  if(gfx.settings.scale==='auto'&&renderer.getPixelRatio()!==governor.ratio){
   renderer.setPixelRatio(governor.ratio);atmosphere.setSize(innerWidth,innerHeight);
  }
  const keep=1-.15*governor.shed;setSceneryScale(keep);if(kitCity?.userData?.lod){kitCity.userData.lod.near=Math.round((mobile?82:108)*keep);kitCity.userData.update?.(camera,true);}setGraphics(atmosphere.cinematic);governor.suspend(1);}
-let lastNow=0;
+let lastNow=0,farDetail=null;
 document.addEventListener('visibilitychange',()=>{last=lastNow=performance.now();governor.suspend();if(document.hidden)keys.clear();});
 function frame(now){if(document.hidden){requestAnimationFrame(frame);return;}if(state.screen==='loading'){if(ready)requestAnimationFrame(frame);return;}renderer.info.reset();const t0=performance.now();draw(now);lastCpu=performance.now()-t0;const i=renderer.info;
  gfx.frame(now-lastNow,lastCpu,{calls:i.render.calls,triangles:i.render.triangles,width:renderer.domElement.width,height:renderer.domElement.height,ratio:renderer.getPixelRatio(),geometries:i.memory.geometries,textures:i.memory.textures,govRatio:governor.ratio,shed:governor.shed});lastNow=now;requestAnimationFrame(frame);}
@@ -2200,7 +2218,7 @@ function draw(now){
  const autoFar=(captureWorld?3500:state.condition==='rain'?570:state.condition==='night'?1500:1900)*(1-.15*governor.shed);
  const far=gfx.settings.far==='auto'?autoFar:gfx.settings.far;
  if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
- environment.update(subjectS,elapsed,camera.position);
+ environment.update(subjectS,elapsed,camera.position);farDetail?.(camera.position,1-.15*governor.shed);
  breeze.value=elapsed*1.1;leafTrees?.update(camera);lawn?.update(camera);atmosphere.corners=FX.uFx.value.w*trialAt(camera.position.x,camera.position.z);
  railway.update(state.time,camera);const worldSoundLevel=state.screen==='driving'?1:state.screen==='menu'?.3:0;audio.updateRailwaySound(railway.trains,camera,worldSoundLevel,dt);
  if(state.screen==='driving')westernTerrain.update(camera.position.x,camera.position.z,now);
@@ -2225,7 +2243,7 @@ function draw(now){
   rainEffect.userData.time.value=elapsed;
  }
  atmosphere.update(dt,elapsed,renderedGround(look.x,look.z),rainEffect.visible&&cockpitLive());
- {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow){shadowTick++;const interval=mobile?2:(sunMovedSinceShadow?2:4);if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
+ {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow&&sun.shadow.intensity){shadowTick++;const interval=mobile?2:(sunMovedSinceShadow?2:4);if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
   corridorWeather?.track(vehicle.sections);
   const refreshFeed=feedDue(now,cockpitLive(),state.park&&Math.abs(state.v)<.01&&!state.doorTarget&&state.door===0);
   const gloss=reflectRoad&&atmosphere.cinematic&&governor.shed<2?

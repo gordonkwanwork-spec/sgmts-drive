@@ -1081,7 +1081,7 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
    const range=mesh.geometry===full?55:45;
    mesh.geometry=mesh.boundingBox.distanceToPoint(eye)<range?full:compact;
   }
-  plazaDecor.root.visible=Math.abs(STOPS[1].s-s)<650;for(const g of plazaDecor.bannerGroups)g.visible=Math.abs(g.userData.s-s)<650;windTime.value=time;for(const mesh of plantMeshes){const d=Math.abs(mesh.userData.s-s);mesh.visible=d<(PHONE?190:255)*sceneryScale;const geometry=d<(PHONE?40:55)*sceneryScale?mesh.userData.full:mesh.userData.low;if(mesh.geometry!==geometry){mesh.geometry=geometry;mesh.boundingSphere=null;}}
+  plazaDecor.root.visible=Math.abs(STOPS[1].s-s)<650;for(const g of plazaDecor.bannerGroups)g.visible=Math.abs(g.userData.s-s)<650;windTime.value=time;for(const mesh of plantMeshes){const d=Math.abs(mesh.userData.s-s);mesh.visible=d<(PHONE?190:255)*sceneryScale;const geometry=d<(PHONE?40:55)*sceneryScale&&!(PHONE&&mesh.name.startsWith('vegetation-flowering-1'))?mesh.userData.full:mesh.userData.low;/* 2,000 triangles a clump, a quarter of a million a view */if(mesh.geometry!==geometry){mesh.geometry=geometry;mesh.boundingSphere=null;}}
   // In town a street can be hundreds of metres to the side of the closest
   // guideway point. Respect the existing detail range in world space too.
   const range=(PHONE?180:235)*sceneryScale;

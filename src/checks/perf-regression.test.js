@@ -7,7 +7,8 @@ import {cityPlots,dataDigest} from '../city/plots-headless.js';
 import {junctions} from '../street/network.js';
 import {fieldLevel,renderedGround} from '../environment.js';
 import {LENGTH,PATH,sample} from '../alignment.js';
-import {cabSchedule,reflectionSchedule,renderViews,reflectionCull} from '../view-schedule.js';
+import {addSolidRoot,castSolid} from '../collision.js';
+import {cabSchedule,reflectionSchedule,renderViews,reflectionCull,detailCull,detailReach,UNSEEN} from '../view-schedule.js';
 import {freezeStatic,skipWhenHidden} from '../scene-freeze.js';
 import {sweptKerbs} from '../street/kerbs.js';
 import {withoutLandsDRoads} from '../landsd-districts.js';
@@ -363,5 +364,32 @@ import {nearestSegment,segmentBlocks} from '../polyline-search.js';
  assert(!distant.visible&&edge.visible&&!hidden.visible&&moving.visible);
  cull.restore();
  assert(distant.visible&&edge.visible&&!hidden.visible&&moving.visible);
+}
+// Phones: long pieces are cut into blocks that keep every triangle and follow their owner; small far things go, tall ones stay.
+{
+ const scene=new T.Scene(),still=(g,x)=>{const m=new T.Mesh(g,new T.MeshBasicMaterial());m.position.x=x;m.updateMatrixWorld();m.matrixAutoUpdate=false;scene.add(m);return m;};
+ const land=still(new T.PlaneGeometry(1000,1000,130,130).rotateX(-Math.PI/2),0),kerb=still(new T.BoxGeometry(2,.2,2),900),tower=still(new T.BoxGeometry(20,90,20),1500);
+ const cull=detailCull(scene),total=land.geometry.index.count;
+ assert(land.children.length>8&&land.layers.mask===UNSEEN);
+ assert.equal(land.children.reduce((n,c)=>n+c.geometry.index.count,0),total);
+ land.material=new T.MeshBasicMaterial();assert(land.children.every(c=>c.material===land.material));
+ const look=x=>{for(let i=0;i<10;i++)cull(new T.Vector3(x,0,0));};
+ look(0);assert(kerb.layers.mask===UNSEEN&&tower.layers.mask===1);
+ // Undrawn is still solid.
+ addSolidRoot(kerb);assert(castSolid(new T.Vector3(895,0,0),new T.Vector3(1,0,0),20));look(800);assert(kerb.layers.mask===1);
+ assert(detailReach(.2,3)<detailReach(9,3)&&detailReach(60,3)===Infinity);
+ // Rows of copies: the short cut finds exactly what three finds testing every one.
+ const row=new T.InstancedMesh(new T.BoxGeometry(.3,2,.3),new T.MeshBasicMaterial(),400),place=new T.Matrix4();
+ for(let i=0;i<400;i++)row.setMatrixAt(i,place.makeRotationY(i).setPosition(i%20*3,1,Math.floor(i/20)*3));
+ row.position.set(5,0,5);row.updateMatrixWorld();row.matrixAutoUpdate=false;row.geometry.computeBoundsTree();
+ const plain=new T.Raycaster();let struck=0;
+ for(let k=0;k<300;k++){
+  const from=new T.Vector3(Math.sin(k*7)*40+30,1+Math.sin(k),Math.cos(k*3)*40+30),dir=new T.Vector3(Math.sin(k*5),Math.sin(k*2)*.05,Math.cos(k*5)).normalize();
+  plain.set(from,dir);plain.far=35;const want=plain.intersectObject(row,false)[0],got=castSolid(from,dir,35,[],[row]);
+  assert.equal(!!got,!!want);if(want){struck++;assert(Math.abs(got.distance-want.distance)<1e-6);}
+ }
+ assert(struck>50,'rays struck '+struck);
+ // The cab screens keep to their rate on the move.
+ const due=cabSchedule(9);let drawn=0;for(let t=0;t<1000;t+=16)drawn+=due(t,true,false);assert(drawn>=9&&drawn<=13,'cab pictures '+drawn);
 }
 console.log('Perf regression checks passed: hk-modern chunks/guards/dedup, splat textures/sync sort/feed toggle, cityPlots cache (<100 ms), junctions memoization, fieldLevel grid (<0.02 m), scene-freeze.');

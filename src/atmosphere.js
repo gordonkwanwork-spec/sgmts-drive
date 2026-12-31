@@ -238,6 +238,7 @@ class CinematicPass extends Pass{
 }
 
 export function createAtmosphere({renderer,scene,camera,sky,sun,ambient,quality,corridor=false}){
+ if(import.meta.env?.PROD)renderer.debug.checkShaderErrors=false;// reading back each program's log makes a phone wait for its compiler
  // Preserve the horizon haze and expose the upper sky for its blue channel.
  if(corridor)sky.material.fragmentShader='uniform float turbidity;\n'+sky.material.fragmentShader.replace(
   'gl_FragColor = vec4( retColor, 1.0 );',

@@ -4,7 +4,7 @@ import {computeBoundsTree,acceleratedRaycast} from 'three-mesh-bvh';
 // Real-geometry collision for the walking driver and third-person cameras: BVH raycasts against solid meshes.
 T.BufferGeometry.prototype.computeBoundsTree=computeBoundsTree;T.Mesh.prototype.raycast=acceleratedRaycast;
 const SOFT=/vegetation|foliage|leaf|grass|meadow|fern|shrub|flower|illumination|spill|LED|guidance|marking|zebra|contact shadow|ramp trucks|hk-modern-detail/i;
-const ray=new T.Raycaster(),sphere=new T.Sphere(),matrix=new T.Matrix4();ray.firstHitOnly=true;
+const ray=new T.Raycaster(),sphere=new T.Sphere(),matrix=new T.Matrix4();ray.firstHitOnly=true;ray.layers.enableAll();// what a phone leaves undrawn is still solid
 let moving=new Map();const grid=new Map(),CELL=40,key=(i,j)=>i*100003+j;
 
 const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true;};
@@ -60,10 +60,35 @@ export function nearby(centre,radius,ignore=[]){
  return list;
 }
 
+// A fence or a row of lamps is one mesh of up to 1,200 copies, and three tests every copy: half the frame on a phone, for the chase camera alone.
+// Only the copies whose sphere the ray passes through are worth it. The answer is the same.
+const copy=new T.Mesh(),copies=new WeakMap();
+function spheresOf(m){
+ let c=copies.get(m);if(c&&c.version===m.instanceMatrix.version&&c.count===m.count)return c.at;
+ if(!m.geometry.boundingSphere)m.geometry.computeBoundingSphere();
+ const at=new Float32Array(m.count*4);
+ for(let i=0;i<m.count;i++){m.getMatrixAt(i,matrix);sphere.copy(m.geometry.boundingSphere).applyMatrix4(matrix.premultiply(m.matrixWorld));at.set([sphere.center.x,sphere.center.y,sphere.center.z,sphere.radius+.01],i*4);}
+ copies.set(m,{version:m.instanceMatrix.version,count:m.count,at});return at;
+}
+export function castAll(list){
+ const hits=[],{origin:o,direction:d}=ray.ray;
+ for(const m of list){
+  if(!m.isInstancedMesh||m.matrixAutoUpdate){ray.intersectObject(m,false,hits);continue;}
+  const at=spheresOf(m);
+  for(let i=0;i<at.length;i+=4){
+   const x=at[i]-o.x,y=at[i+1]-o.y,z=at[i+2]-o.z,r=at[i+3],t=Math.max(0,Math.min(ray.far,x*d.x+y*d.y+z*d.z));
+   if((x-t*d.x)**2+(y-t*d.y)**2+(z-t*d.z)**2>r*r)continue;
+   copy.geometry=m.geometry;copy.material=m.material;m.getMatrixAt(i/4,matrix);copy.matrixWorld.multiplyMatrices(m.matrixWorld,matrix);
+   const n=hits.length;ray.intersectObject(copy,false,hits);for(let k=n;k<hits.length;k++){hits[k].instanceId=i/4;hits[k].object=m;}
+  }
+ }
+ return hits;
+}
+
 // Nearest solid hit along a ray: {distance, normal (world)} or null.
 export function castSolid(origin,dir,far,ignore=[],candidates=nearby(origin,far,ignore)){
  ray.set(origin,dir);ray.far=far;
- const hit=ray.intersectObjects(candidates,false).sort((a,b)=>a.distance-b.distance)[0];
+ const hit=castAll(candidates).sort((a,b)=>a.distance-b.distance)[0];
  if(!hit)return null;
  const normal=hit.face?hit.face.normal.clone():dir.clone().negate();
  if(hit.instanceId!==undefined){hit.object.getMatrixAt(hit.instanceId,matrix);normal.transformDirection(matrix);}

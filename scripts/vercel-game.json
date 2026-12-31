@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "redirects": [
+    { "source": "/assets/:path(.*)\\.:ext(glb|ktx2|bin|jpg|png|webp)", "destination": "https://gordonkwanwork-spec.github.io/sgmts-drive/assets/:path.:ext", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/assets/:path*", "destination": "https://gordonkwanwork-spec.github.io/sgmts-drive/assets/:path*" },
+    { "source": "/audio/:path*", "destination": "https://gordonkwanwork-spec.github.io/sgmts-drive/audio/:path*" }
+  ]
+}

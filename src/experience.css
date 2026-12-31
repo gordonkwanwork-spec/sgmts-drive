@@ -783,6 +783,7 @@ body[data-screen=driving] #car-radio{display:block;visibility:visible;position:a
 
 @media(max-width:740px) and (orientation:portrait){
   #hud>#car-radio{left:12px;right:auto;top:var(--below-route,160px);width:min(282px,calc(100vw - var(--round) - 36px))}
+  body.clean-view #hud>#car-radio{top:12px}/* nothing above it once Hide is on: up beside the Show button, clear of the view */
   #hud:has(>#car-radio) #hud-stack #toast{top:max(22vh,calc(var(--below-route,160px) + 72px))!important}
   html.mobile #hud:has(>#car-radio) #hud-stack #instruction{top:max(calc(22vh + 44px),calc(var(--below-route,160px) + 116px))!important}
 }
