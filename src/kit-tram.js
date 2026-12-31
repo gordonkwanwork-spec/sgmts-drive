@@ -27,6 +27,9 @@ function paint(name,tail,nose=0){
     // The nose is narrower than the sides: there only faces turned towards the cab are inside.
     if(uNose>.5&&vRest.z<-2.6)kitInside*=smoothstep(-.1,.25,dot(normalize(vRestN),normalize(vec3(0.,1.35,-3.6)-vRest)));
     float grime=vLook.z*smoothstep(1.15,.15,vRest.y)*.42*(1.-kitInside);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.165,.158),grime);`)
+   .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+    // Roof vents and fans: slats finer than the pixel turn to one even surface instead of a crawling pattern.
+    float slats=smoothstep(2.86,2.94,vRest.y)*smoothstep(.025,.09,length(fwidth(vRest)));normal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,slats*.9));`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(max(vLook.y,.05),.8,grime);')
    .replace('#include <metalnessmap_fragment>','float metalnessFactor=vLook.x;')
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>

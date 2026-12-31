@@ -1,4 +1,5 @@
 // Geometry, walking surfaces and lift stops use the same local frame on skewed roads.
+import {softRailing} from './soft-lines.js';
 import * as T from 'three';
 import {panelParts} from './street/sandbox/railing-details.js';
 import {frameAt,streetLevel} from './street/network.js';
@@ -220,7 +221,7 @@ export function buildPedestrianBridges(scene,m,lampAt){
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(corners.flat(),3));geo.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,link.length/3.6,0,link.length/3.6],2));geo.setIndex([0,1,2,0,2,3]);geo.computeVertexNormals();add(geo,m.walk);
   }
   const infill=new T.InstancedMesh(type2,steel,panels.length);infill.name='Type 2 bridge railing panels';
-  panels.forEach((matrix,i)=>infill.setMatrixAt(i,matrix));infill.castShadow=false;infill.receiveShadow=true;g.add(infill);
+  panels.forEach((matrix,i)=>infill.setMatrixAt(i,matrix));infill.castShadow=false;infill.receiveShadow=true;g.add(infill);{const {veil}=softRailing(infill,'railing_type2');g.add(veil);}
   for(const [mat,geos] of bins){const mesh=new T.Mesh(mergeGeometries(geos),mat);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);for(const geo of geos)geo.dispose();}
  }
  return cabins;

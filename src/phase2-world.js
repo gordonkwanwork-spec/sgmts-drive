@@ -1,6 +1,7 @@
 import {baked} from './baked.js';
 import {inTerrainBounds} from './landsd-districts.js';
 import * as T from 'three';
+import {dashGeometry,dashMaterial} from './soft-lines.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {fromHK, project, sample as phase1Sample} from './alignment.js';
 import {CITY_TERRAIN_RADIUS, renderedGround, structureGeometry} from './environment.js';
@@ -581,7 +582,7 @@ export function buildPhase2World(scene,{chungFu,districts=[],materials={},return
  const root=new T.Group();root.name='Phase 2 extension';
  const M={
   road:materials.road||material(0x4b4f4d),
-  white:materials.white||material(0xece8d3),
+  white:materials.white||material(0xece8d3),dotted:materials.dotted||dashMaterial(materials.white||material(0xece8d3),.55/1.5),
   grass:materials.grass||material(0x586844,1),
   walk:materials.walk||material(0x9c7769),
   walkGrey:materials.walkGrey||material(0x9d9c96),
@@ -733,8 +734,8 @@ export function buildPhase2World(scene,{chungFu,districts=[],materials={},return
      const m=Math.min(s+.275,end),f=sampler(m);
      if(!firstDash({...offset(f,lane(m)),y:f.y}))continue;
      for(const track of [-.24,.24])
-     collect(lane===center?label+' guidance marks':`${loop?'A9':'A8'} bypass guidance marks`,strip(s,Math.min(s+.55,end),sampler,
-      q=>lane(q)+track-.085,q=>lane(q)+track+.085,.08),M.white,cell);// above every overlapping deck, so that it shows through the forks too
+     collect(lane===center?label+' guidance marks':`${loop?'A9':'A8'} bypass guidance marks`,dashGeometry(strip(s,Math.min(s+.55,end),sampler,
+      q=>lane(q)+track-.085,q=>lane(q)+track+.085,.08),.55,1.5),M.dotted,cell);// above every overlapping deck, so that it shows through the forks too
     }
    }
    if(access&&a<=TIN_YING_RAMP.bridgeStart&&b>TIN_YING_RAMP.bridgeStart){

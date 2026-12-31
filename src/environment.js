@@ -37,6 +37,7 @@ import {keepLeftBollard} from './city/refuge.js';
 import {buildCrossings,crossingY,cycleAprons} from './city/crossings.js';
 import {lookMarkingMaterial,lookMarkingMesh} from './street/look-marking.js';
 import {unlitCrossing,mountRailingPlates} from './city/unlit-crossing.js';
+import {dashAlong,dashGeometry,dashMaterial,softRailing} from './soft-lines.js';
 import {placeFurniture,kitLibrary,furnitureMaterials,railingBuilder,pavingAt,pavingBreaks,EMPTY as NO_FURNITURE} from './street/furniture.js';
 import {setKitNight} from './street/operator-kit.js';
 import {setParkLampNight} from './street/park-lamp.js';
@@ -327,7 +328,7 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
  {const c=document.createElement('canvas');c.width=c.height=150;const x=c.getContext('2d');x.fillStyle='#d9b12a';x.fillRect(0,0,150,150);x.strokeStyle='#a68b40';x.lineWidth=2;x.strokeRect(1,1,148,148);
   for(let row=0;row<5;row++)for(let col=0;col<5;col++){const cx=15+col*30,cy=15+row*30,d=x.createRadialGradient(cx-2,cy-2,1,cx,cy,7.5);d.addColorStop(0,'#f3d468');d.addColorStop(1,'#a98518');x.fillStyle=d;x.beginPath();x.arc(cx,cy,7.5,0,Math.PI*2);x.fill();}
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5/.3,5/.3);t.anisotropy=4;mats.tactile=new T.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:.003,roughness:.85});}
- mats.lookRight=lookMarkingMaterial(true);mats.lookLeft=lookMarkingMaterial(false);
+ mats.dotted=dashMaterial(mats.white,.55/1.5);mats.lookRight=lookMarkingMaterial(true);mats.lookLeft=lookMarkingMaterial(false);
  function lookMarking(s,lat,kerb,right){
   const r=sample(s);
   return lookMarkingMesh(right?mats.lookRight:mats.lookLeft,(across,towardKerb)=>{
@@ -440,9 +441,9 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
   // The solid double line never breaks either: it runs through junctions, and its two halves part around a station crossing's refuge.
   for(const side of [-1,1]){const lat=q=>side*centreLine(q),line=new T.Mesh(ribbon(Math.max(35,start),Math.min(end,extension?LENGTH:CROSSOVER_START-75),q=>lat(q)-.055,q=>lat(q)+.055,.04),mats.white);line.name='Double centre line';if(extension||start<CROSSOVER_START-75)group.add(line);}
   for(let s=extension?end:Math.max(start,CROSSOVER_START-75);s<end;s+=7)group.add(new T.Mesh(ribbon(s,Math.min(s+3,end),-.05,.05,.029),mats.white));
-  {const gPos=[],gUv=[],gIdx=[],merged=(q,dir)=>Math.abs(laneOffset(q,dir))<2.45;// The dotted line never breaks: it runs on through crossings and yellow boxes (Gordon, 31 December 2026)
-   for(let s=Math.ceil(Math.max(start,35)/1.5)*1.5;s<end;s+=1.5)for(const dir of [-1,1])for(const branch of [0,...(merged(s,dir)?[]:[1])])for(const track of [-.24,.24]){const offset=q=>branch?dir*1.9:dir===-1&&!extension?returnOffset(q):laneOffset(q,dir);ribbonArrays(s,Math.min(s+.55,end),q=>offset(q)+track-.085,q=>offset(q)+track+.085,.044,false,false,sample,gPos,gUv,gIdx);}
-   if(gIdx.length){const guideGeo=new T.BufferGeometry();guideGeo.setAttribute('position',new T.Float32BufferAttribute(gPos,3));guideGeo.setAttribute('uv',new T.Float32BufferAttribute(gUv,2));guideGeo.setIndex(gIdx);guideGeo.computeVertexNormals();const guides=new T.Mesh(guideGeo,mats.white);guides.name='ART guidance marks';group.add(guides);}}
+  {const gPos=[],gUv=[],gIdx=[],gDash=[],merged=(q,dir)=>Math.abs(laneOffset(q,dir))<2.45;// The dotted line never breaks: it runs on through crossings and yellow boxes (Gordon, 31 December 2026)
+   for(let s=Math.ceil(Math.max(start,35)/1.5)*1.5;s<end;s+=1.5)for(const dir of [-1,1])for(const branch of [0,...(merged(s,dir)?[]:[1])])for(const track of [-.24,.24]){const offset=q=>branch?dir*1.9:dir===-1&&!extension?returnOffset(q):laneOffset(q,dir);const first=gPos.length/3,to=Math.min(s+.55,end);ribbonArrays(s,to,q=>offset(q)+track-.085,q=>offset(q)+track+.085,.044,false,false,sample,gPos,gUv,gIdx);dashAlong(gPos,first,to-s,1.5-.55+to-s,gDash);}
+   if(gIdx.length){const guideGeo=new T.BufferGeometry();guideGeo.setAttribute('position',new T.Float32BufferAttribute(gPos,3));guideGeo.setAttribute('uv',new T.Float32BufferAttribute(gUv,2));guideGeo.setAttribute('aDash',new T.Float32BufferAttribute(gDash,1));guideGeo.setIndex(gIdx);guideGeo.computeVertexNormals();const guides=new T.Mesh(guideGeo,mats.dotted);guides.name='ART guidance marks';group.add(guides);}}
   const kerbCuts=[start,end];for(let q=start+2;q<end;q+=2)kerbCuts.push(q);
   for(const j of JUNCTIONS){const g=crossingGeometry(j);for(const q of [...g.gaps[1],...g.gaps[-1]])if(q>start&&q<end)kerbCuts.push(q);}
   for(const span of stationFenceSpans)for(const q of [span.start,span.end])if(q>start&&q<end)kerbCuts.push(q);
@@ -999,7 +1000,8 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
    const near=lampCells.get(cellOf(v.x,v.z))||[];if(tree){v.y=streetTree?v.y-Math.hypot(m.elements[4],m.elements[5],m.elements[6])*.5+1:Math.min(v.y,terrainLevel(v.x,v.z,project(v.x,v.z))+1);glow[i]=Math.max(treeLight(v,near),pavementLight(v,near));}else glow[i]=pavementLight(v,near)*.22;});const attr=new T.InstancedBufferAttribute(glow,1),low=b.geometry.userData.low?.clone();low?.setAttribute('nightGlow',attr);b.geometry=b.geometry.clone();b.geometry.setAttribute('nightGlow',attr);b.geometry.userData={low};mesh.geometry=b.geometry;}if(b.keyed&&b.geometry.userData.low){mesh.userData.full=b.geometry;mesh.userData.low=b.geometry.userData.low;mesh.userData.s=key.match(/cell(\d+)/)?Number(key.match(/cell(\d+)/)[1])*120+60:b.chunk*240+120;plantMeshes.push(mesh);}else if(b.detail||(b.keyed&&DETAIL_CULL_KEY.test(key))){mesh.userData.s=b.chunk*240+120;detailMeshes.push(mesh);}mesh.computeBoundingSphere();
   if(b.railing){
    mesh.computeBoundingBox();
-   railingMeshes.push({mesh,full:mesh.geometry,compact:kitParts(b.railing,true)[0].geometry});
+   const soft=softRailing(mesh,b.railing);railingMeshes.push({mesh,soft,full:mesh.geometry,compact:kitParts(b.railing,true)[0].geometry});
+   if(soft.veil){soft.veil.userData.s=mesh.userData.s;groups[Math.min(b.chunk,groups.length-1)]?.add(soft.veil);}
   }
   groups[Math.min(b.chunk,groups.length-1)]?.add(mesh);}
  const sigLensesGroup=new T.Group();sigLensesGroup.name='Signal lenses';scene.add(sigLensesGroup);let lensIdx=0;
@@ -1037,7 +1039,7 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
  const hills=drawBackdropHills?(Array.isArray(furniture.hills)?furniture.hills:defaultHills):[];if(drawFurniture&&hills.length){const sampleHill=hillMesh(hills[0],hillMat),hm=new T.InstancedMesh(sampleHill.geometry,hillMat,hills.length);hm.name='Backdrop hills';hm.receiveShadow=true;hills.forEach((h,i)=>{Q.setFromEuler(new T.Euler(0,(h.turn||0)*Math.PI/180,0));M.compose(new T.Vector3(h.x,h.y,h.z),Q,new T.Vector3(h.rx,h.ry,h.rz));hm.setMatrixAt(i,M);});hm.instanceMatrix.needsUpdate=true;hm.computeBoundingSphere();scene.add(hm);}
  const ringCurve=new T.CatmullRomCurve3(Array.from({length:97},(_,i)=>{const p=LOOP.sample(LOOP.length*i/96);return new T.Vector3(p.x,p.y,p.z);}),false,'centripetal');
 // Paired guidance dashes along the branches; one merged mesh per curve (hundreds of dashes, one draw call).
-for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointAt(1),1),depotExitCurve(depotCurve.getPointAt(1),-1)]){const dashes=[];for(let d=0;d<curve.getLength();d+=1.5)for(const offset of [-.24,.24])dashes.push(curveRibbon(curve,offset-.085,offset+.085,.105,d,Math.min(d+.55,curve.getLength())));const m=new T.Mesh(mergeGeometries(dashes),mats.white);dashes.forEach(g=>g.dispose());m.name='ART branch guidance';scene.add(m);}
+for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointAt(1),1),depotExitCurve(depotCurve.getPointAt(1),-1)]){const dashes=[];for(let d=0;d<curve.getLength();d+=1.5)for(const offset of [-.24,.24])dashes.push(dashGeometry(curveRibbon(curve,offset-.085,offset+.085,.105,d,Math.min(d+.55,curve.getLength())),.55,1.5));const m=new T.Mesh(mergeGeometries(dashes),mats.dotted);dashes.forEach(g=>g.dispose());m.name='ART branch guidance';scene.add(m);}
  // SGMTS ramp ends get slim lamp posts so the ramp paving shows light pools.
  // Night fixtures merge into one mesh per material; LED lines and additive light spill show only at night.
  const spill=document.createElement('canvas');spill.width=spill.height=64;{const x=spill.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,228,178,.95)');g.addColorStop(1,'rgba(255,228,178,0)');x.fillStyle=g;x.fillRect(0,0,64,64);}
@@ -1077,10 +1079,6 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
  // Rain: darker, glossier road and paving so sky reflections read as wet surfaces.
  const wetSet=[mats.road,mats.walk,mats.walkGrey,mats.walkBuff].filter(Boolean).map(m=>({m,rough:m.roughness,color:m.color.clone()}));
  return {roadGrade:streetGrade,poseLift(lift,...args){const pose=pedestrianLiftPoses.get(lift);if(pose)pose(...args);else poseLift(lift,...args);},parkingEntrance,hills,plazaDecor,groups,plots,fences,trees,lampPositions,plantings,windTime,bins,drivePosts:furnished.drivePosts,network:furniture.network,signals:furnished.signals,citySignals,furnitureErrors:furnished.errors,gullies:GULLIES,weirs:WEIRS,weather(rain){for(const {m,rough,color} of wetSet){m.roughness=rain?rough*.38:rough;m.color.copy(color).multiplyScalar(rain?.72:1);}},setNight(on){if(on)ensureNightOverlays();parkingEntrance.setNight(on);setCanopyTreesNight(on);fountain.userData.setNight(on);poseLift?.setNight?.(on);setHungShuiKiuNight(on);setA2GardensNight(on);setParkLampNight(on);setKitNight(on);plazaAssets.setNight(on);craneBeacon.emissiveIntensity=on?2.5:0;PLANT_NIGHT.value=on?1:0;nightSurfaces.forEach(m=>{if(m.userData.nightOverlay)m.userData.nightOverlay.visible=on;});nightMeshes.forEach(m=>{if(m.userData.nightOnly)m.visible=on;});glass.emissive.set(on?0xffc27a:0);glass.emissiveIntensity=on?.5:0;mats.concrete.emissive.setHex(on?0xb9c9de:0);mats.concrete.emissiveIntensity=on?.14:0;mats.kerb.emissive.setHex(on?0xc8c2b4:0);mats.kerb.emissiveIntensity=on?.16:0;mats.channel.emissive.setHex(on?0x9aa4b2:0);mats.channel.emissiveIntensity=on?.14:0;mats.galvanised.emissive.setHex(on?0xb8cbe0:0);mats.galvanised.emissiveIntensity=on?.18:0;mats.metal.emissive.setHex(on?0x7e92a8:0);mats.metal.emissiveIntensity=on?.18:0;mats.teal.emissive.setHex(on?0x5c8f83:0);mats.teal.emissiveIntensity=on?.18:0;mats.yellow.emissive.set(on?0xffcf22:0);mats.yellow.emissiveIntensity=on?.26:0;mats.tactile.emissive.set(on?0xd9b12a:0);mats.tactile.emissiveMap=mats.tactile.map;mats.tactile.emissiveIntensity=on?.22:0;for(const m of [mats.lookRight,mats.lookLeft]){m.emissive.set(on?0xffffff:0);m.emissiveMap=m.map;m.emissiveIntensity=on?.22:0;}},nightMaterials:[mats.lamp,...windowMats],markingMaterial:mats.white,materials:mats,update(s,time=0,eye){
-  if(eye)for(const {mesh,full,compact} of railingMeshes){
-   const range=mesh.geometry===full?55:45;
-   mesh.geometry=mesh.boundingBox.distanceToPoint(eye)<range?full:compact;
-  }
   plazaDecor.root.visible=Math.abs(STOPS[1].s-s)<650;for(const g of plazaDecor.bannerGroups)g.visible=Math.abs(g.userData.s-s)<650;windTime.value=time;for(const mesh of plantMeshes){const d=Math.abs(mesh.userData.s-s);mesh.visible=d<(PHONE?190:255)*sceneryScale;const geometry=d<(PHONE?40:55)*sceneryScale&&!(PHONE&&mesh.name.startsWith('vegetation-flowering-1'))?mesh.userData.full:mesh.userData.low;/* 2,000 triangles a clump, a quarter of a million a view */if(mesh.geometry!==geometry){mesh.geometry=geometry;mesh.boundingSphere=null;}}
   // In town a street can be hundreds of metres to the side of the closest
   // guideway point. Respect the existing detail range in world space too.
@@ -1088,6 +1086,11 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
   for(const mesh of detailMeshes){
    const sphere=mesh.boundingSphere;
    mesh.visible=Math.abs(mesh.userData.s-s)<range&&(!eye||!sphere||sphere.center.distanceToSquared(eye)<(sphere.radius+range)**2);
+  }
+  if(eye)for(const {mesh,soft,full,compact} of railingMeshes){
+   const shown=mesh.visible;mesh.visible=soft.see(eye)&&shown;if(soft.veil)soft.veil.visible&&=shown;
+   const range=mesh.geometry===full?55:45;
+   mesh.geometry=mesh.boundingBox.distanceToPoint(eye)<range?full:compact;
   }
   for(const g of groups)g.visible=Math.abs(g.userData.s-s)<(PHONE?425:505)*sceneryScale;},weather(wet){mats.road.roughness=wet?.32:.91;mats.road.color.set(wet?0x9da8ac:0xffffff);}};
 }

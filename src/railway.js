@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {wireMaterial} from './soft-lines.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RAILWAY} from './alignment.js';
 import {trackFrame} from './landsd-rail-alignment.js';
@@ -52,7 +53,7 @@ export function createRailway(scene,model){
  const ballastMap=new T.DataTexture(shade,128,128,T.RGBAFormat);
  ballastMap.colorSpace=T.SRGBColorSpace;ballastMap.wrapS=ballastMap.wrapT=T.RepeatWrapping;
  ballastMap.magFilter=T.LinearFilter;ballastMap.minFilter=T.LinearMipmapLinearFilter;ballastMap.generateMipmaps=true;ballastMap.needsUpdate=true;
- const mats={steel:new T.MeshStandardMaterial({color:0x737f82,metalness:.65,roughness:.46}),concrete:new T.MeshStandardMaterial({color:0x838985,roughness:.92}),wire:new T.MeshStandardMaterial({color:0x413d34,metalness:.7,roughness:.5}),insulator:new T.MeshStandardMaterial({color:0x765741,roughness:.4}),led:new T.MeshStandardMaterial({color:0xd7cfb2,emissive:0xffdc9a,emissiveIntensity:0}),ballast:new T.MeshStandardMaterial({color:0x98958e,map:ballastMap,roughness:.95})};
+ const mats={steel:new T.MeshStandardMaterial({color:0x737f82,metalness:.65,roughness:.46}),concrete:new T.MeshStandardMaterial({color:0x838985,roughness:.92}),wire:wireMaterial(new T.MeshStandardMaterial({color:0x413d34,metalness:.7,roughness:.5}),.018),insulator:new T.MeshStandardMaterial({color:0x765741,roughness:.4}),led:new T.MeshStandardMaterial({color:0xd7cfb2,emissive:0xffdc9a,emissiveIntensity:0}),ballast:new T.MeshStandardMaterial({color:0x98958e,map:ballastMap,roughness:.95})};
  // Clip moving stock at the two open model boundaries, including partially visible cars.
  const mapEnds=[0,RAILWAY.length].map((u,i)=>{
   const r=RAILWAY.at(u),sign=i?-1:1;
@@ -66,7 +67,7 @@ export function createRailway(scene,model){
   const pose=new T.Euler(track?Math.atan(track.grade):0,r.heading,0,'YXZ');
   parts[kind].push(new T.BoxGeometry(w,h,d).applyMatrix4(new T.Matrix4().makeRotationFromEuler(pose).setPosition(p)));
  }
- function rod(kind,a,b,r=.026){const d=b.clone().sub(a),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize());parts[kind].push(new T.CylinderGeometry(r,r,d.length(),6).applyMatrix4(new T.Matrix4().compose(a.clone().add(b).multiplyScalar(.5),q,new T.Vector3(1,1,1))));}
+ function rod(kind,a,b,r=.026){const d=b.clone().sub(a),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize());parts[kind].push(new T.CylinderGeometry(r,r,d.length(),6,1,kind==='wire').applyMatrix4(new T.Matrix4().compose(a.clone().add(b).multiplyScalar(.5),q,new T.Vector3(1,1,1))));}
  const lamps=[];
  // Drape the track-bed finish over the surveyed running surfaces, with UVs in metres.
  for(let u=0;u<RAILWAY.length;u+=2){
