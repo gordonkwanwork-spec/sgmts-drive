@@ -3,10 +3,11 @@
 // "Auto" leaves the adaptive-resolution governor in charge of that setting; a fixed value overrides it.
 import {readSetting,writeSetting} from './settings.js';
 import {EFFECTS} from './look-trial.js';
+import {WET_EFFECTS} from './wet-trial.js';
 
 export const METRICS=[['fps','FPS'],['frame','Frame time'],['cpu','CPU time per frame'],['calls','Draw calls'],['tris','Triangles'],['res','Render resolution'],['mem','Geometries / textures'],['gov','Auto quality (governor)']];
 const SHADOWS=[['auto','Auto'],['0','Off'],['1024','Low'],['2048','Medium'],['4096','High']];
-export const DEFAULTS={scale:'auto',shadow:'auto',far:'auto',bloom:true,post:true,satellite:true,overlay:false,fx:Object.fromEntries(EFFECTS.map(([k])=>[k,true])),metrics:Object.fromEntries(METRICS.map(([k],i)=>[k,i<4]))};
+export const DEFAULTS={scale:'auto',shadow:'auto',far:'auto',bloom:true,post:true,satellite:true,overlay:false,fx:Object.fromEntries([...EFFECTS,...WET_EFFECTS].map(([k])=>[k,true])),metrics:Object.fromEntries(METRICS.map(([k],i)=>[k,i<4]))};
 
 export function loadGraphics(){try{const s=JSON.parse(readSetting('sgmts-gfx','{}'));return {...DEFAULTS,...s,fx:{...DEFAULTS.fx,...s.fx},metrics:{...DEFAULTS.metrics,...s.metrics}};}catch{return {...DEFAULTS,fx:{...DEFAULTS.fx},metrics:{...DEFAULTS.metrics}};}}
 
@@ -23,6 +24,7 @@ export function createGraphicsPanel(host){
   <label class="gfx-check"><input type="checkbox" data-flag="post"> Sun shafts, ambient occlusion and colour grade · Cinematic only</label>
   ${host.satelliteAvailable?'<label class="gfx-check"><input type="checkbox" data-flag="satellite"> Satellite imagery</label>':''}
   ${host.trial?`<h4>On trial at A3 · Hung Shui Kiu North</h4>${EFFECTS.map(([k,l])=>`<label class="gfx-check"><input type="checkbox" data-fx="${k}"> ${l}</label>`).join('')}`:''}
+  ${host.wetTrial?`<h4>On trial at A2 · Hung Shui Kiu to the river</h4>${WET_EFFECTS.map(([k,l])=>`<label class="gfx-check"><input type="checkbox" data-fx="${k}"> ${l}</label>`).join('')}`:''}
   <h4>Performance overlay</h4><label class="gfx-check"><input type="checkbox" data-flag="overlay"> Show performance stats</label>
   <div class="gfx-metrics">${METRICS.map(([k,l])=>`<label class="gfx-check"><input type="checkbox" data-metric="${k}"> ${l}</label>`).join('')}</div>`;
  const stats=document.createElement('div');stats.id='perf-stats';stats.hidden=true;

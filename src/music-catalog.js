@@ -1,3 +1,4 @@
+import {raining} from './simulation.js';
 export const MUSIC_TRACKS = [
   {
     "id": "l01a",
@@ -214,12 +215,12 @@ export function musicChoice(state){
  if(choice==='off')return {id:null,level:0};
  const exploring=mode==='free'||(avatar&&avatar!=='drive');
  let id=menu?({route:'l04a',departure:'l02b',window:'l01b'}[loadingVariant]||'l01b'):
-  screen==='complete'?'l03b':mode==='control'?'g04b':exploring?'g05a':({morning:'g01b',sunset:'g02a',rain:'g03b',night:'g04b'}[condition]||'g01b');
+  screen==='complete'?'l03b':mode==='control'?'g04b':exploring?'g05a':({morning:'g01b',sunset:'g02a',rain:'g03b',night:'g04b',nightrain:'g03b'}[condition]||'g01b');
  const station=inGame?stationById.get(choice):null;
  if(station){
   const selected=trackById.get(state.radioTrack);
   id=selected?.category===station.id?selected.id:station.tracks[0].id;
  }else if(trackById.has(choice))id=choice;
- const level=menu?.65:screen==='complete'?.5:mode==='control'?.28:exploring?.45:park||Math.abs(v)<1?.28:condition==='rain'?.42:.55;
+ const level=menu?.65:screen==='complete'?.5:mode==='control'?.28:exploring?.45:park||Math.abs(v)<1?.28:raining(condition)?.42:.55;
  return {id,level};
 }

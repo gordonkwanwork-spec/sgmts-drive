@@ -18,10 +18,10 @@ export function stationBenchSeats(root,st,platforms){
 // Moving riders can enter another station's population. First visible identity wins.
 export function uniqueStationPeople(actors,stationAt=nearestStation){
  const seen=new Set();
- for(const {group,person=group,s} of actors){
+ for(const {group,person=group,s,at=0} of actors){// at: which platform, for those who wait there; across the tracks a face may come back
   if(!group.visible||!person.visible)continue;
   const id=person.userData.characterId;if(id===undefined)continue;
-  const key=stationAt(s)+':'+id;
+  const key=stationAt(s)+':'+at+':'+id;
   if(seen.has(key))group.visible=false;else seen.add(key);
  }
 }

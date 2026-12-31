@@ -1,3 +1,4 @@
+import {raining,dark} from './simulation.js';
 import {riversideSquareFloor} from './a2-square-extension.js';
 import {promenadeFloor} from './a2-river.js';
 import {footbridgeFloor} from './pedestrian-footbridges.js';
@@ -133,7 +134,7 @@ const RIDE=['Next stop is mine — could you press the bell?','I always sit near
 
 // Each person answers differently each time; conditions and riding add their own lines.
 export function passengerLine(id,count,{condition='morning',riding=false}={}){
- const pool=[...(riding?RIDE:[]),...(condition==='rain'?RAIN:[]),...(condition==='night'?NIGHT:[]),...LINES];
+ const pool=[...(riding?RIDE:[]),...(raining(condition)?RAIN:[]),...(dark(condition)?NIGHT:[]),...LINES];
  return pool[((id*7919)%pool.length+count*5)%pool.length];
 }
 

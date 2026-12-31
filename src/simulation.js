@@ -1,4 +1,6 @@
 // Game tuning, not engineering predictions or a certified vehicle model.
+// 'nightrain' is both: ask these two, never the name itself.
+export const raining = c => c === 'rain' || c === 'nightrain', dark = c => c === 'night' || c === 'nightrain';
 export const SCENARIOS = {
   morning: { name: 'Morning local', zh: '早晨班次', time: '08:15', wet: false, demand: 1, dwell: 8, sky: 0xc7d9dd, sun: 0xffebc9, light: 2.8 },
   rain: { name: 'Rainy rush hour', zh: '雨天繁忙時段', time: '17:40', wet: true, demand: 2, dwell: 13, sky: 0x849ba5, sun: 0xd8e7f6, light: 1.3 },

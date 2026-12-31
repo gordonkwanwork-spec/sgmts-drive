@@ -1,5 +1,6 @@
 // Speech bubbles over people's heads: bilingual (Cantonese + English) lines on billboard sprites.
 // Pop in with a spring, rise a little, fade out; size grows with distance so they stay legible. A small pool, one canvas texture per distinct line.
+import {raining,dark} from './simulation.js';
 import * as T from 'three';
 
 // key → [中文, English]
@@ -14,8 +15,8 @@ export const LINES={
 export function pickLine({condition='morning',tramNear=false,standing=false},rnd=Math.random){
  const pick=a=>a[Math.floor(rnd()*a.length)];
  if(tramNear&&rnd()<.5)return 'tram';
- if(condition==='rain')return rnd()<.6?'rain':pick(['go','wait']);
- if(condition==='night')return rnd()<.5?'night':pick(['really','go','wait']);
+ if(raining(condition))return rnd()<.6?'rain':pick(['go','wait']);
+ if(dark(condition))return rnd()<.5?'night':pick(['really','go','wait']);
  if(condition==='sunset')return rnd()<.4?'hot':pick(['eaten','really','nice']);
  return rnd()<.3?'late':pick(['eaten','really','go','wait',...(standing?[]:['hot'])]);
 }

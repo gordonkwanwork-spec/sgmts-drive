@@ -1,3 +1,4 @@
+import {raining,dark} from './simulation.js';
 import * as T from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
@@ -50,6 +51,8 @@ export const LOOKS={
   cloud:{cover:.95,lit:0x9ea8ae,shade:0x4f575d,opacity:1},bloom:[.12,.5,1.3],shafts:0,grade:{shadow:[.97,1,1.04],high:[.98,1,1.02],sat:.82,contrast:1.02},sky:{turbidity:10,rayleigh:.6,mie:.02,g:.7}},
  night:{sun:dir(42*DEG,60*DEG),sunColor:0xa9c3ee,sunI:.28,hemi:[0x637ca7,0x303446,.4],env:.44,exposure:1.18,fog:0x132538,sunFog:0x223851,density:.0032,
   cloud:{cover:.35,lit:0x4a5b7a,shade:0x1a2231,opacity:.7},bloom:[.42,.62,.86],shafts:0,grade:{shadow:[.94,.98,1.1],high:[1.06,1,.92],sat:1.04,contrast:1.06},sky:{turbidity:2,rayleigh:.4,mie:.004,g:.8}},
+ nightrain:{sun:dir(42*DEG,60*DEG),sunColor:0x9fb2cc,sunI:.16,hemi:[0x5f7391,0x2c3140,.42],env:.42,exposure:1.22,fog:0x17232f,sunFog:0x1f2c3a,density:.0048,
+  cloud:{cover:.95,lit:0x2f3b4b,shade:0x141b24,opacity:1},bloom:[.46,.66,.8],shafts:0,grade:{shadow:[.94,.99,1.08],high:[1.05,1,.93],sat:1,contrast:1.05},sky:{turbidity:2,rayleigh:.4,mie:.004,g:.8}},
 };
 
 // ---- Sky layers: drifting cloud deck and a night dome with stars, moon and city glow ----
@@ -275,9 +278,9 @@ export function createAtmosphere({renderer,scene,camera,sky,sun,ambient,quality,
  if(cinematicOn)buildPost();
  let dry=false;const sunScreen=new T.Vector3(),camDir=new T.Vector3();
  function bake(){
-  const isNight=condition==='night',name=condition;
+  const isNight=dark(condition),name=condition;
   const layers=[isNight?night:sky,clouds],parents=layers.map(o=>o.parent),skyScale=sky.scale.x;sky.scale.setScalar(400);
-  ground.material.color.set(isNight?0x181f2a:name==='rain'?0x3b4240:0x4f5a48);layers.forEach(o=>{envScene.add(o);o.position.set(0,0,0);});
+  ground.material.color.set(isNight?0x181f2a:raining(name)?0x3b4240:0x4f5a48);layers.forEach(o=>{envScene.add(o);o.position.set(0,0,0);});
   envTarget?.dispose();envTarget=pmrem.fromScene(envScene,0,.1,2000);scene.environment=envTarget.texture;
   layers.forEach((o,i)=>parents[i].add(o));sky.scale.setScalar(skyScale);
  }
@@ -289,7 +292,7 @@ export function createAtmosphere({renderer,scene,camera,sky,sun,ambient,quality,
   setSunShift(az,el,settled){shift=[az,el];aim();if(settled)bake();},
   get sunShift(){return shift;},
   setCondition(name){
-   condition=name;look={...(LOOKS[name]||LOOKS.morning)};aim();const isNight=name==='night';
+   condition=name;look={...(LOOKS[name]||LOOKS.morning)};aim();const isNight=dark(name);
    ATMOS.uSunDir.value.copy(look.sun);ATMOS.uSunFog.value.set(look.sunFog);ATMOS.uClearAir.value=look.clearAir??0;
    sky.visible=!isNight;night.visible=isNight;
    const su=sky.material.uniforms;su.sunPosition.value.copy(look.sun);su.turbidity.value=look.sky.turbidity;su.rayleigh.value=look.sky.rayleigh;su.mieCoefficient.value=look.sky.mie;su.mieDirectionalG.value=look.sky.g;
@@ -304,7 +307,7 @@ export function createAtmosphere({renderer,scene,camera,sky,sun,ambient,quality,
    ATMOS.uFogBase.value=subjectY;clouds.position.copy(camera.position);night.position.copy(camera.position);cu.uTime.value=time;night.material.uniforms.uTime.value=time;
    // Thunderstorm: double-flicker lightning every 15–40 s in the rain, thunder after the light.
    flash=Math.max(0,flash-dt*5);
-   if(condition==='rain'){nextFlash-=dt;if(nextFlash<=0){flash=1;nextFlash=15+Math.random()*25;api.onLightning?.(1+Math.random()*2.5);setTimeout(()=>{flash=Math.max(flash,.7);},140);}}
+   if(raining(condition)){nextFlash-=dt;if(nextFlash<=0){flash=1;nextFlash=15+Math.random()*25;api.onLightning?.(1+Math.random()*2.5);setTimeout(()=>{flash=Math.max(flash,.7);},140);}}
    ambient.intensity=look.hemi[2]+flash*2.5;
    if(!cinematicOn||!composer)return;
    const u=cinematic.material.uniforms,g=look.grade;u.uWiperTime.value=time;u.uDrops.value=drops?1:0;u.uShadowTint.value.fromArray(g.shadow);u.uHighTint.value.fromArray(g.high);u.uSat.value=g.sat;u.uContrast.value=g.contrast;u.uFlash.value=flash*.35;

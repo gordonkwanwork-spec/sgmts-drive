@@ -486,14 +486,14 @@ export function createParkingLotLife({scene, parkingEntrance, vehicleModels, str
  ];
 
  const walkers = [];
- for (let i = 0; i < 8; i++) {
+ for (let i = 0; i < 3; i++) {
   const path = lotWalkPaths[i % lotWalkPaths.length];
   const group = streetModel('pedestrian_' + ((i * 3 + 1) % pedestrianCount));
   group.name = 'parking-pedestrian-' + i;
   scene.add(group);
   walkers.push({
    group, path,
-   s: ((i + .3) / 8) * path.len,
+   s: ((i + .3) / 3) * path.len,
    dir: i % 2 ? 1 : -1,
    speed: 1.15 + (i % 3) * .16,
    wait: 0,

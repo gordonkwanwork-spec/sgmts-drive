@@ -17,6 +17,7 @@ export function separate(bodies){
  return {push:out,contacts};
 }
 
+const NUDGE=.8;// metres a second: people make room, they are not flung aside
 export function createCrowd({people,camera,speak}){
  const memo=new Map(),stateOf=g=>{let s=memo.get(g);if(!s){s={ox:0,oz:0,lx:NaN,lz:NaN,cd:0,stumble:0,sx:0,sz:0};memo.set(g,s);}return s;};
  let list=[];
@@ -48,7 +49,7 @@ export function createCrowd({people,camera,speak}){
    list.forEach((p,i)=>{const g=p.group,s=stateOf(g);
     if(s.stumble>0){s.stumble=Math.max(0,s.stumble-dt);const u=1-s.stumble/1.1;target[i].x+=s.sx*.9*Math.sin(Math.PI*Math.min(1,u*1.6));target[i].z+=s.sz*.9*Math.sin(Math.PI*Math.min(1,u*1.6));
      const model=g.children[0];if(model)model.rotation.x=Math.sin(Math.PI*u)*.5;if(s.stumble===0&&model)model.rotation.x=0;}
-    s.ox+=(target[i].x-s.ox)*k;s.oz+=(target[i].z-s.oz)*k;
+    {const x=(target[i].x-s.ox)*k,z=(target[i].z-s.oz)*k,fast=s.stumble>0?1:Math.min(1,NUDGE*dt/Math.max(1e-9,Math.hypot(x,z)));s.ox+=x*fast;s.oz+=z*fast;}
     const m=Math.hypot(s.ox,s.oz);if(m>MAX_OFFSET){s.ox*=MAX_OFFSET/m;s.oz*=MAX_OFFSET/m;}
     g.position.x=s.bx+s.ox;g.position.z=s.bz+s.oz;s.lx=g.position.x;s.lz=g.position.z;});
   }};

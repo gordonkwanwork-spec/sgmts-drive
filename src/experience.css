@@ -70,7 +70,7 @@ body[data-mode=free] #mobile-buttons button{display:none!important}
 #clean-view{font-weight:bold;font-size:27px}#edge-tools svg{width:25px;height:25px}
 /* Camera sits bottom-left, straight above Doors (above the joystick when walking or flying). */
 #edge-tools #camera{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 10px)}
-html.mobile body:is([data-mode=free],[data-avatar=foot],[data-avatar=bike]) #edge-tools #camera{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 134px)}
+html.mobile body:is([data-mode=free],[data-avatar=foot],[data-avatar=bike],[data-avatar=ride]) #edge-tools #camera{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 134px)}
 #speed-dial{display:none}.mobile #speed-dial{position:fixed;right:12px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 84px);width:112px;height:112px;border:2px solid #9ebaae;border-radius:50%;background:#17382fed;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;z-index:9;box-shadow:0 2px 8px #0006}
 #speed-dial span{font-size:8px;letter-spacing:1px}#speed-dial output{font-size:28px;line-height:30px}#speed-dial small{font-size:9px}#speed-control{width:80px;height:28px;margin:0;accent-color:#e6b579;touch-action:none}
 body[data-mode=free] #speed-dial{display:none}
@@ -795,3 +795,17 @@ body[data-screen=driving] #car-radio{display:block;visibility:visible;position:a
 
 /* The menu opens over a film of the game itself while the world is built behind it. */
 #film{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transition:opacity .8s}#film.done{opacity:0}
+/* Five kinds of weather: side by side where there is room, the odd one across the row where there are two columns. */
+@media(min-width:821px){html:not(.mobile) body[data-ui-theme] #choose-screen#choose-screen#choose-screen .option-row[data-for=condition],html:not(.mobile) body[data-ui-theme] .panel-sheet .option-row[data-for=condition]{grid-template-columns:repeat(5,minmax(0,1fr))!important}}
+html.mobile body[data-ui-theme] .pm-host .panel-sheet.journey .option-row:is([data-for=condition],[data-for=mode]){grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-rows:min-content;gap:6px!important}
+html.mobile body[data-ui-theme] .option-row[data-for=condition] button:last-child{grid-column:span 2}
+html.mobile body[data-ui-theme] .pm-host .panel-sheet.journey .option-row:is([data-for=condition],[data-for=mode]) button{padding:7px 8px!important;min-height:0!important}
+#spawn-picker{display:flex;align-items:center;gap:10px;margin:8px 0}#spawn-picker[hidden]{display:none}#spawn-picker select{flex:1;min-width:0;min-height:40px}
+/* Driving needs none of the walking controls. */
+html.mobile body:is([data-mode=service],[data-mode=control]) #touch-pad{display:none}
+#home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]){gap:6px!important}
+#home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button b{font-size:15px!important;letter-spacing:0!important;overflow-wrap:normal!important}
+#home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button{padding-inline:9px!important}
+html:not(.mobile) #home-sheet#home-sheet#home-sheet .journey .option-row[data-for=mode]{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+html.mobile #home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button b{font-size:13px!important}
+html.mobile #home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button small{font-size:10px!important}

@@ -1,6 +1,7 @@
 import {inSquareExtension,extensionGrade} from './a2-square-extension.js';
 // The north-up trace is in the same world metres as the OZP and the D6 road.
 import * as T from 'three';
+import {patchRiver} from './wet-trial.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {mergeByMaterial} from './batching.js';
 import {sample,cycleSample,cycleBridgeHeight,CYCLE_WIDTH,roadSection,footpathHeight,project,LENGTH} from './alignment.js';
@@ -93,6 +94,7 @@ function flowMaterial(time){
    normal=normalize(normal+vec3(.055*cos(vRiver.y*1.9-riverTime*1.615),0.,.045*sin(vRiver.x+vRiver.y*2.1-riverTime*1.785)));
   `);
  };
+ patchRiver(mat,waterHalf);
  return mat;
 }
 function promenadeMaterial(){
@@ -150,7 +152,8 @@ function channelMesh(scene,mats,ground,time){
  const strip=(name,section,mat)=>ribbon(root,name,riverFrames.map(f=>section(f)),mat);
  const nat=(f,o)=>ground(f.x+o*f.nx,f.z+o*f.nz)+.03;
  const waterOffsets=Array.from({length:13},(_,i)=>waterHalf*(i/6-1));
- strip('Flowing water',f=>waterOffsets.map(o=>[f.x+o*f.nx,waterY(f.d),f.z+o*f.nz,o,f.d]),flowMaterial(time));
+ const water=strip('Flowing water',f=>waterOffsets.map(o=>[f.x+o*f.nx,waterY(f.d),f.z+o*f.nz,o,f.d]),flowMaterial(time));
+ water.geometry.setAttribute('aAcross',new T.Float32BufferAttribute(riverFrames.flatMap(f=>waterOffsets.flatMap(()=>[f.nx,f.nz])),2));
  // Horizontal formwork lines and vertical panel joints give the retaining walls a scale at walking height.
  const panel=document.createElement('canvas');panel.width=256;panel.height=128;
  const ink=panel.getContext('2d');ink.fillStyle='#b5b7ac';ink.fillRect(0,0,256,128);

@@ -7,7 +7,7 @@ import {PLATFORM_RISE} from './alignment.js';
 const W=640,H=360,SCREEN=[.96,.54],FRAME=.03,COUNT=3,INSET=.72;
 const caseHeight=SCREEN[1]+2*FRAME,caseBottom=.32+PLATFORM_RISE+2.10;
 const housing=new T.MeshStandardMaterial({color:0x1b1f22,roughness:.55,metalness:.4}),rod=new T.MeshStandardMaterial({color:0x8d969b,roughness:.4,metalness:.8});
-const WEATHER={morning:{icon:'sun',temp:31},rain:{icon:'rain',temp:26},night:{icon:'moon',temp:28}};
+const WEATHER={morning:{icon:'sun',temp:31},rain:{icon:'rain',temp:26},night:{icon:'moon',temp:28},nightrain:{icon:'rain',temp:24}};
 
 export function addArrivalScreens(root,st,heightAt){
  const boards=[];

@@ -15,6 +15,7 @@ float fxHere(){return 1.-smoothstep(uFxAt.z,uFxAt.w,distance(cameraPosition.xz+v
 export const FX_RELIEF=`vec3 fxRelief(vec3 n,float h,float strength){
  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1);
  vec3 slope=sign(det)*(dFdx(h)*r1+dFdy(h)*r2)/max(abs(det),1e-9);float l=length(slope);
+ if(!(l<1e6))return n;// at a triangle's very edge the slope can overflow, and one such pixel turns Cinematic's glow, and with it the screen, black
  return normalize(n-slope*min(1.,1.5/max(l,1e-6))*strength);}
 `;
 // Glazed walls mirror about twice as much as bare paint.

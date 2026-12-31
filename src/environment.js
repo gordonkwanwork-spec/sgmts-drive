@@ -387,12 +387,12 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
   if(b.firstKey!==key)b.multi=true;
   b.matrices.push(M.clone());
  }
- const signalLensBuckets=new Map(),sigColor=new T.Color();
+ const signalLensBuckets=new Map(),sigColor=new T.Color(),LIT=Object.fromEntries([0xff4633,0xffd65b,0x55ff95].map(h=>[h,new T.Color(h)]));
  function signalLens(key,geometry,material,pos,rot,chunk=0){
   const id=geometry.uuid+'|'+material.uuid;
   let b=signalLensBuckets.get(id);if(!b)signalLensBuckets.set(id,b={geometry,material,matrices:[],slots:[],mesh:null});
   Q.setFromEuler(rot);M.compose(pos,Q,ONE);const idx=b.matrices.length;b.matrices.push(M.clone());
-  const slot={lastHex:0x293731,material:{color:{setHex(hex){if(hex===slot.lastHex)return;slot.lastHex=hex;if(!b.mesh)return;sigColor.setHex(hex);b.mesh.setColorAt(idx,sigColor);b.mesh.instanceColor.needsUpdate=true;}}}};
+  const slot={lastHex:0x293731,material:{get lit(){return LIT[slot.lastHex];},color:{setHex(hex){if(hex===slot.lastHex)return;slot.lastHex=hex;if(!b.mesh)return;sigColor.setHex(hex);b.mesh.setColorAt(idx,sigColor);b.mesh.instanceColor.needsUpdate=true;}}}};
   b.slots.push(slot);return slot;
  }
  const signalBodyBuckets=new Map();
