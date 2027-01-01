@@ -2,6 +2,8 @@ import {trackFrame} from './landsd-rail-alignment.js';
 import {inTerrainBounds,naiWaiTerrainMaterial} from './landsd-districts.js';
 import {buildCastlePeakLightRail} from './city/castle-peak-light-rail.js';
 import {buildSquareExtension,inSquareExtension,extensionGrade} from './a2-square-extension.js';
+import {buildSquareLife,setSquareLifeNight} from './a2-square-life.js';
+import {parkLamp} from './street/park-lamp.js';
 import {buildA2River,riverReserve,riverExcavation} from './a2-river.js';
 
 import {depotWall,wallGround} from './depot-retaining-wall.js';
@@ -247,14 +249,14 @@ export const CITY_TERRAIN_RADIUS=800;// Tin Ha Road lies 545 m from the corridor
 export function renderedGround(x,z,sHint){const s=sHint??project(x,z),r=sample(s),d=Math.hypot(x-r.x,z-r.z),u=Math.max(0,Math.min(1,(d-700)/100)),fade=u*u*(3-2*u);return terrainLevel(x,z,s)*(1-fade)-5*fade;}
 export function terrainPatch(start,end,grade=(x,z,y)=>y,cache=new Map(),terrainCutouts=[],extraTerrainCutout=null){
  const pts=PATH.filter(p=>p.s>=Math.max(0,start-5)&&p.s<=end+5),step=8,p=[],uv=[],idx=[];
- const minX=Math.floor((Math.min(...pts.map(p=>p.x))-CITY_TERRAIN_RADIUS)/step)*step,maxX=Math.max(...pts.map(p=>p.x))+CITY_TERRAIN_RADIUS,minZ=Math.floor((Math.min(...pts.map(p=>p.z))-CITY_TERRAIN_RADIUS)/step)*step,maxZ=Math.max(...pts.map(p=>p.z))+CITY_TERRAIN_RADIUS;
+ const minX=Math.floor((Math.min(...pts.map(p=>p.x))-CITY_TERRAIN_RADIUS)/step)*step,maxX=Math.max(...pts.map(p=>p.x))+CITY_TERRAIN_RADIUS+step,minZ=Math.floor((Math.min(...pts.map(p=>p.z))-CITY_TERRAIN_RADIUS)/step)*step,maxZ=Math.max(...pts.map(p=>p.z))+CITY_TERRAIN_RADIUS+step;
  const axis=(lo,hi,edges)=>[...new Set([
   ...Array.from({length:Math.ceil((hi-lo)/step)+1},(_,i)=>lo+i*step),
   ...edges.filter(v=>v>lo&&v<hi)
  ])].sort((a,b)=>a-b);
  const xs=axis(minX,maxX,terrainCutouts.flatMap(b=>[b.x0,b.x1]));
  const zs=axis(minZ,maxZ,terrainCutouts.flatMap(b=>[b.z0,b.z1]));
- const nx=xs.length,nz=zs.length,inside=[],surveyGround=[];
+ const nx=xs.length,nz=zs.length,inside=[],owned=[],surveyGround=[];// a square belongs to the section nearest its first corner: inside a bend its corners can be nearest to sections far apart, and no section may drop it
  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){const wx=xs[x],wz=zs[z],key=wx+','+wz;let v=cache.get(key);if(!v){
    const s=project(wx,wz),r=sample(s),dist=Math.hypot(wx-r.x,wz-r.z);
    let y=grade(wx,wz,renderedGround(wx,wz,s)-.24)-channelDepth(wx,wz);
@@ -278,10 +280,10 @@ export function terrainPatch(start,end,grade=(x,z,y)=>y,cache=new Map(),terrainC
   if(Math.abs(v.s-STOPS[1].s)<150){const local=siteCoordinates(wx,wz);const {x,z}=local;
    if(z>zMin-6 && z<zMax+6 && x>frontage(z).x-2 && x<20)ground=Math.min(ground,pavingY(x,z)-.7);
    if(insidePortal(x,z,12)||(Math.abs(x-portalX)<portalHalfWidth+12 && z>portalZ[0] && z<portalZ[1]))ground=Math.min(ground,datum-5);}
-  p.push(wx,ground,wz);uv.push(wx/5,wz/5);inside.push(v.inside&&v.s>=start-10&&v.s<=end+10);
+  p.push(wx,ground,wz);uv.push(wx/5,wz/5);inside.push(v.inside);owned.push(v.s>=start&&(v.s<end||end>=LENGTH));
   if(extraTerrainCutout)surveyGround.push(extraTerrainCutout(wx,wz));
  }
- for(let z=0;z<nz-1;z++)for(let x=0;x<nx-1;x++){const a=z*nx+x,b=a+1,c=a+nx,d=c+1;if([a,b,c,d].every(i=>inside[i])&&!(extraTerrainCutout&&[a,b,c,d].every(i=>surveyGround[i]))&&!terrainCutouts.some(box=>inTerrainBounds(box,(xs[x]+xs[x+1])/2,(zs[z]+zs[z+1])/2)))idx.push(a,c,b,b,c,d);}
+ for(let z=0;z<nz-1;z++)for(let x=0;x<nx-1;x++){const a=z*nx+x,b=a+1,c=a+nx,d=c+1;if(owned[a]&&[a,b,c,d].every(i=>inside[i])&&!(extraTerrainCutout&&[a,b,c,d].every(i=>surveyGround[i]))&&!terrainCutouts.some(box=>inTerrainBounds(box,(xs[x]+xs[x+1])/2,(zs[z]+zs[z+1])/2)))idx.push(a,c,b,b,c,d);}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
 }
 // Continuous separate path at ground level, eased around the corridor bends.
@@ -424,7 +426,7 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
   for(const q of rb===B-3.33?[ra,rb]:[ra]){const t=sample(q),o=edge(.295)(q),px=t.x+t.lx*o,pz=t.z+t.lz*o,y=t.y+base(q);box('parapet-post',FM.galvanised,px,y+.925,pz,.08,.19,.08,t.heading,ch);box('parapet-post-plate',FM.galvanised,px,y+.84,pz,.2,.02,.2,t.heading,ch);}}
  yield;
  for(let start=0;start<LENGTH;start+=240){yield;let end=Math.min(start+240,LENGTH),ch=Math.floor(start/240),group=new T.Group();group.userData.s=(start+end)/2;scene.add(group);groups.push(group);
-  const ground=new T.Mesh(terrainGeometry?.get(start)??terrainPatch(start,end,grade,terrainGrid,terrainCutouts,extraTerrainCutout),terrainMaterial);ground.userData.cityTerrain=true;ground.receiveShadow=true;group.add(ground);
+  const ground=new T.Mesh(terrainGeometry?.get(start)??terrainPatch(start,end,grade,terrainGrid,terrainCutouts,extraTerrainCutout),terrainMaterial);ground.userData.cityTerrain=true;ground.receiveShadow=true;scene.add(ground);// not in the group: land reaches 800 m to the side, so hiding it by distance along the line opened holes in plain view
   for(const [left,right,offset,mat,terrain] of [[s=>roadSection(s).left,s=>roadSection(s).right,0,mats.road,false],[s=>roadSection(s).left-3.75,s=>roadSection(s).left-.125,footpathHeight,mats.walk,true],[s=>roadSection(s).right+.125,s=>roadSection(s).right+3.75,footpathHeight,mats.walk,true]]){
    const bank=left(start)>0?1:-1,cut=mat===mats.walk?(s=>groundCrossing(s,bank)||left(DEPOT.s)>0&&inDepot(s)):false;if(mat!==mats.walk){const mesh=new T.Mesh(ribbon(start,end,left,right,offset,terrain,cut),mat);mesh.receiveShadow=true;group.add(mesh);continue;}
    const footwayEnd=Math.min(end,cycleTrackEnd());
@@ -584,7 +586,7 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
  square.position.set(stationAxis.x,datum,stationAxis.z);square.rotation.y=stationAxis.heading;scene.add(square);
  yield;
  buildSquarePaving(square);
- const plazaMat=square.getObjectByName('Hung Shui Kiu regional plaza').material.clone();plazaMat.vertexColors=false;
+ const plazaMat=square.getObjectByName('Hung Shui Kiu regional plaza').material.clone();plazaMat.vertexColors=false;for(const m of [plazaMat,square.getObjectByName('Hung Shui Kiu regional plaza').material])m.color.setHex(0xc9c3b6);// granite, not white
  yield;
  buildSquareExtension(scene,renderedGround,net,plazaMat,junctions(furniture.network,renderedGround).roads);
  function landmarkBoard(text,p,heading,width=12){const c=document.createElement('canvas');c.width=1024;c.height=160;const x=c.getContext('2d');x.fillStyle='#173d35';x.fillRect(0,0,1024,160);x.fillStyle='#fff3d0';x.textAlign='center';x.font='bold 56px sans-serif';x.fillText(text,512,101);const m=new T.Mesh(new T.PlaneGeometry(width,width/6.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),side:T.DoubleSide}));m.position.copy(p);m.rotation.y=heading;scene.add(m);return m;}
@@ -856,6 +858,8 @@ export function* environmentStages(scene,streetKit,{occupied=()=>false,furniture
  buildGardens(square,{tree:gardenTree,kit:gardenKit,shrub,chunk:squareChunk});
  yield;
  buildArcade(square,gardenTree,squareChunk);
+ yield;
+ const squareLife=buildSquareLife(scene,{batch,mats,lampPositions,trees,parkLamp,project});
  const poseLift=buildIconicBridge(square,lampAt);
  let terminalDirection;
  const chunkAt=(x,z)=>Math.floor(project(x,z)/240);
@@ -1053,7 +1057,7 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
  const nightSurfaces=[];let nightBaked=false;
  function ensureNightOverlays(){
   if(nightBaked)return;nightBaked=true;
-  scene.updateMatrixWorld(true);scene.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&([roadTex,...pavers].includes(m.material?.map)||m===cycle||['Hung Shui Kiu regional plaza','Elevated cycle connection','Plot paving','A1 island hardstanding','A2 commercial forecourt'].includes(m.name)||m.material===mats.grass||m.material===terrainMaterial))nightSurfaces.push(m);});// grass verges and corners are lit too
+  scene.updateMatrixWorld(true);scene.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&([roadTex,...pavers].includes(m.material?.map)||m===cycle||['Hung Shui Kiu regional plaza','A2 riverside square','Elevated cycle connection','Plot paving','A1 island hardstanding','A2 commercial forecourt'].includes(m.name)||m.material===mats.grass||m.material===terrainMaterial))nightSurfaces.push(m);});// grass verges and corners are lit too
   const lightCells=new Map(),surfaceLampCells=new Map(),resolvedLamps=lampPositions.map(l=>l.axis?l:{...l,axis:sample(l.s)});
   for(const l of resolvedLamps){
    const k50=Math.floor(l.x/50)+','+Math.floor(l.z/50);if(!lightCells.has(k50))lightCells.set(k50,[]);lightCells.get(k50).push(l);
@@ -1078,7 +1082,7 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
  scene.traverse(n=>{if(n.isMesh&&!n.isSkinnedMesh){n.updateMatrix();n.matrixAutoUpdate=false;}});
  // Rain: darker, glossier road and paving so sky reflections read as wet surfaces.
  const wetSet=[mats.road,mats.walk,mats.walkGrey,mats.walkBuff].filter(Boolean).map(m=>({m,rough:m.roughness,color:m.color.clone()}));
- return {roadGrade:streetGrade,poseLift(lift,...args){const pose=pedestrianLiftPoses.get(lift);if(pose)pose(...args);else poseLift(lift,...args);},parkingEntrance,hills,plazaDecor,groups,plots,fences,trees,lampPositions,plantings,windTime,bins,drivePosts:furnished.drivePosts,network:furniture.network,signals:furnished.signals,citySignals,furnitureErrors:furnished.errors,gullies:GULLIES,weirs:WEIRS,weather(rain){for(const {m,rough,color} of wetSet){m.roughness=rain?rough*.38:rough;m.color.copy(color).multiplyScalar(rain?.72:1);}},setNight(on){if(on)ensureNightOverlays();parkingEntrance.setNight(on);setCanopyTreesNight(on);fountain.userData.setNight(on);poseLift?.setNight?.(on);setHungShuiKiuNight(on);setA2GardensNight(on);setParkLampNight(on);setKitNight(on);plazaAssets.setNight(on);craneBeacon.emissiveIntensity=on?2.5:0;PLANT_NIGHT.value=on?1:0;nightSurfaces.forEach(m=>{if(m.userData.nightOverlay)m.userData.nightOverlay.visible=on;});nightMeshes.forEach(m=>{if(m.userData.nightOnly)m.visible=on;});glass.emissive.set(on?0xffc27a:0);glass.emissiveIntensity=on?.5:0;mats.concrete.emissive.setHex(on?0xb9c9de:0);mats.concrete.emissiveIntensity=on?.14:0;mats.kerb.emissive.setHex(on?0xc8c2b4:0);mats.kerb.emissiveIntensity=on?.16:0;mats.channel.emissive.setHex(on?0x9aa4b2:0);mats.channel.emissiveIntensity=on?.14:0;mats.galvanised.emissive.setHex(on?0xb8cbe0:0);mats.galvanised.emissiveIntensity=on?.18:0;mats.metal.emissive.setHex(on?0x7e92a8:0);mats.metal.emissiveIntensity=on?.18:0;mats.teal.emissive.setHex(on?0x5c8f83:0);mats.teal.emissiveIntensity=on?.18:0;mats.yellow.emissive.set(on?0xffcf22:0);mats.yellow.emissiveIntensity=on?.26:0;mats.tactile.emissive.set(on?0xd9b12a:0);mats.tactile.emissiveMap=mats.tactile.map;mats.tactile.emissiveIntensity=on?.22:0;for(const m of [mats.lookRight,mats.lookLeft]){m.emissive.set(on?0xffffff:0);m.emissiveMap=m.map;m.emissiveIntensity=on?.22:0;}},nightMaterials:[mats.lamp,...windowMats],markingMaterial:mats.white,materials:mats,update(s,time=0,eye){
+ return {roadGrade:streetGrade,poseLift(lift,...args){const pose=pedestrianLiftPoses.get(lift);if(pose)pose(...args);else poseLift(lift,...args);},parkingEntrance,hills,plazaDecor,squareLife,groups,plots,fences,trees,lampPositions,plantings,windTime,bins,drivePosts:furnished.drivePosts,network:furniture.network,signals:furnished.signals,citySignals,furnitureErrors:furnished.errors,gullies:GULLIES,weirs:WEIRS,weather(rain){for(const {m,rough,color} of wetSet){m.roughness=rain?rough*.38:rough;m.color.copy(color).multiplyScalar(rain?.72:1);}},setNight(on){if(on)ensureNightOverlays();parkingEntrance.setNight(on);setCanopyTreesNight(on);fountain.userData.setNight(on);poseLift?.setNight?.(on);setHungShuiKiuNight(on);setA2GardensNight(on);setSquareLifeNight(on);setParkLampNight(on);setKitNight(on);plazaAssets.setNight(on);craneBeacon.emissiveIntensity=on?2.5:0;PLANT_NIGHT.value=on?1:0;nightSurfaces.forEach(m=>{if(m.userData.nightOverlay)m.userData.nightOverlay.visible=on;});nightMeshes.forEach(m=>{if(m.userData.nightOnly)m.visible=on;});glass.emissive.set(on?0xffc27a:0);glass.emissiveIntensity=on?.5:0;mats.concrete.emissive.setHex(on?0xb9c9de:0);mats.concrete.emissiveIntensity=on?.14:0;mats.kerb.emissive.setHex(on?0xc8c2b4:0);mats.kerb.emissiveIntensity=on?.16:0;mats.channel.emissive.setHex(on?0x9aa4b2:0);mats.channel.emissiveIntensity=on?.14:0;mats.galvanised.emissive.setHex(on?0xb8cbe0:0);mats.galvanised.emissiveIntensity=on?.18:0;mats.metal.emissive.setHex(on?0x7e92a8:0);mats.metal.emissiveIntensity=on?.18:0;mats.teal.emissive.setHex(on?0x5c8f83:0);mats.teal.emissiveIntensity=on?.18:0;mats.yellow.emissive.set(on?0xffcf22:0);mats.yellow.emissiveIntensity=on?.26:0;mats.tactile.emissive.set(on?0xd9b12a:0);mats.tactile.emissiveMap=mats.tactile.map;mats.tactile.emissiveIntensity=on?.22:0;for(const m of [mats.lookRight,mats.lookLeft]){m.emissive.set(on?0xffffff:0);m.emissiveMap=m.map;m.emissiveIntensity=on?.22:0;}},nightMaterials:[mats.lamp,...windowMats],markingMaterial:mats.white,materials:mats,update(s,time=0,eye){
   plazaDecor.root.visible=Math.abs(STOPS[1].s-s)<650;for(const g of plazaDecor.bannerGroups)g.visible=Math.abs(g.userData.s-s)<650;windTime.value=time;for(const mesh of plantMeshes){const d=Math.abs(mesh.userData.s-s);mesh.visible=d<(PHONE?190:255)*sceneryScale;const geometry=d<(PHONE?40:55)*sceneryScale&&!(PHONE&&mesh.name.startsWith('vegetation-flowering-1'))?mesh.userData.full:mesh.userData.low;/* 2,000 triangles a clump, a quarter of a million a view */if(mesh.geometry!==geometry){mesh.geometry=geometry;mesh.boundingSphere=null;}}
   // In town a street can be hundreds of metres to the side of the closest
   // guideway point. Respect the existing detail range in world space too.

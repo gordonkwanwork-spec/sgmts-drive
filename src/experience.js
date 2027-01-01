@@ -6,6 +6,7 @@ import {freezeStatic,skipWhenHidden} from './scene-freeze.js';
 import {pedestrianLiftAt} from './pedestrian-footbridges.js';
 import {liftAt,shelterBridgeRain} from './a2-footbridge.js';
 import {worldCoordinates,pavingY,rail as a2Rail,benches as a2Benches} from './a2-site.js';
+import {SHOPS} from './a2-square-life.js';
 import {animateRoadWheels} from './vehicle-motion.js';
 import {stationBenchSeats,nearestStation as baseNearestStation,uniqueStationPeople} from './station-people.js';
 import {COLLEAGUES,cyclistFile} from './colleagues.js';
@@ -602,6 +603,13 @@ function makeStreetLife(){
   const p=promenadePose(along,side,renderedGround);group.name='Riverside pedestrian';group.position.set(p.x,p.y,p.z);
   scene.add(group);plazaPeople.push({group,s:project(p.x,p.z),along,side,dir:side,speed:1.05+.07*i});
  }
+ // The A2 square (a2-square-life.js): people walk its covered ways and the market aisle, look at the stalls, and sit on the benches.
+ {const {seats:benches,level}=environment.squareLife,who=(k,at,p)=>{const group=streetModel('pedestrian_'+k%PEDESTRIAN_COUNT),w=worldCoordinates(p.x,p.z);group.name='square-pedestrian';group.position.set(w.x,level(p.x,p.z)??0,w.z);scene.add(group);return {group,at,s:st.s};};
+  const walks=[[-90,132,-40,132],[-44,134.4,-88,134.4],[-108,117.4,-26,117.4],[-114,43.6,-26,43.6],[-13.6,126,-13.6,230],[-19.5,152,-19.5,214],[30,40.5,140,40.5]].slice(0,mobile?4:7);
+  walks.forEach(([x0,z0,x1,z1],i)=>plazaPeople.push({...who(i*3+1,'walk'+(i>>1),{x:x0,z:z0}),walk:{x0,z0,x1,z1,l:Math.hypot(x1-x0,z1-z0)},d:(i*17)%40,dir:i%2?1:-1,speed:1+.06*(i%4)}));
+  SHOPS.filter((s,i)=>s.z>120&&i%(mobile?7:3)===1).forEach((s,i)=>plazaPeople.push({...who(i*5+2,'stall'+(i>>2),{x:s.x+.5,z:s.z+s.facing*2.5}),stand:{x:s.x+.5,z:s.z+s.facing*2.5,turn:s.facing>0?0:Math.PI}}));
+  benches.forEach((b,i)=>{const w=worldCoordinates(b.x,b.z),seat={...w,y:b.y,heading:a2Rail.heading+b.turn,seat:.48,s:project(w.x,w.z),station:1,side:0};seats.push(seat);
+   if(b.x<0&&i%(mobile?23:9)===4){const p=who(i+3,'bench'+i,b);p.group.rotation.y=seat.heading;p.group.userData.action={sit:seat.seat};seat.taken=true;sitters.push({...p,s:seat.s,seat});}});}
  // Joggers run the corridor footpaths, turning back at structures and junctions.
  for(let i=0;i<10;i++){const group=streetModel('pedestrian_'+[0,1,2,3,5,CYCLIST][i%6]);group.name='jogger';scene.add(group);joggers.push({group,s:BASE_LENGTH*(i+.37)/10,dir:i%2?1:-1,side:i%3?1:-1,v:3.4+(i%4)*.2});}
 }
@@ -692,6 +700,12 @@ function updateStreetLife(dt,subjectS,cosmetic=true,simDt=dt){
  }
  // Children hop about (ballistic 0.6 s hops, 0.44 m high, landing crouch between them).
  for(const p of plazaPeople){
+  if(p.walk||p.stand){
+   const at=p.stand??(()=>{const w=p.walk;p.wait=Math.max(0,(p.wait??0)-dt);if(!p.wait&&!personNear(p.group,.8)){p.d+=p.dir*p.speed*dt;p._moved=(p._moved||0)+p.speed*dt;if(p.d<0||p.d>w.l){p.d=Math.max(0,Math.min(w.l,p.d));p.dir*=-1;p.wait=3;}}
+    const t=p.d/w.l;return {x:w.x0+(w.x1-w.x0)*t,z:w.z0+(w.z1-w.z0)*t,turn:Math.atan2(-(w.x1-w.x0)*p.dir,-(w.z1-w.z0)*p.dir)};})();
+   const w=worldCoordinates(at.x,at.z);p.group.position.set(w.x,(environment.squareLife.level(at.x,at.z)??p.group.position.y)+.04,w.z);p.group.rotation.y=a2Rail.heading+at.turn;
+   p.group.visible=Math.hypot(w.x-camera.position.x,w.z-camera.position.z)<plazaVis;if(cosmetic){if(p.group.visible)posePedestrian(p.group,p._moved||0,simDt,pedStep(p.group));p._moved=0;}continue;
+  }
   if(p.along!==undefined){
    const end=riverFrames.at(-1).d-4;
    p.along+=p.dir*p.speed*dt;if(p.along<4||p.along>end){p.along=Math.max(4,Math.min(end,p.along));p.dir*=-1;}
@@ -2131,8 +2145,10 @@ async function boot(){try{let loaded=0;
   });
   await breathe();
   const items=Array.from({length:planted.length/6},(_,i)=>{const k=planted[i*6+5],t={shrub:k===-2};if(k>=0)t.kind=k;fields.forEach((k,j)=>t[k]=planted[i*6+j]);return t;});
+  // The A2 square's own trees and hedges (a2-square-life.js); phones draw every other shrub, a little wider.
+  {let n=0;for(const t of environment.squareLife.planting)if(!t.shrub||!mobile||n++%2===0)items.push(t.shrub&&mobile?{...t,r:t.r*1.3}:t);}
   await breathe();
-  const surfaces=environment.materials,plan=baked('ground plan',()=>{scene.updateMatrixWorld(true);return computeGroundPlan({scene,line:Array.from({length:Math.ceil(LENGTH/4)},(_,i)=>sample(i*4)),ground:groundMaterials(scene,surfaces),slab:plotPavingMesh,trees:items.filter(t=>!t.shrub),plots:cityBlocks});});
+  const surfaces=environment.materials,plan=baked('ground plan',()=>{scene.updateMatrixWorld(true);return computeGroundPlan({scene,line:Array.from({length:Math.ceil(LENGTH/4)},(_,i)=>sample(i*4)),ground:(s=>{s.delete(environment.squareLife.turf);return s;})(groundMaterials(scene,surfaces)),slab:plotPavingMesh,trees:items.filter(t=>!t.shrub),plots:cityBlocks});});
   await breathe();
   loadPlan(plan);scene.add(createGroundCover(plan));
   for(let i=0;i<plan.shrubs.length;i+=mobile?18:6){const [x,y,z,h,r,kind]=plan.shrubs.subarray(i,i+6);items.push({x,y,z,h,r,kind,shrub:true});}

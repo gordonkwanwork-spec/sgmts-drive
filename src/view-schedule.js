@@ -82,7 +82,9 @@ export function cutUp(mesh,cell=240){
 export function detailCull(scene){
  const things=[],box=new T.Box3(),size=new T.Vector3(),fixed=[];
  scene.traverse(mesh=>{if(mesh.isMesh&&!mesh.isSkinnedMesh&&!mesh.matrixAutoUpdate&&mesh.frustumCulled&&!mesh.children.length)fixed.push(mesh);});
- for(const mesh of fixed.flatMap(m=>cutUp(m)||m)){
+ // Land is cut up too, so that only the part in view is drawn, but it never goes by distance: without it the sky shows through.
+ const land=m=>m.userData.cityTerrain||/terrain/i.test(m.name);
+ for(const mesh of fixed.flatMap(m=>{const parts=cutUp(m)||[m];return land(m)?[]:parts;})){
   const own=mesh.isInstancedMesh?mesh:mesh.geometry;
   if(!own.boundingBox)own.computeBoundingBox();
   if(own.boundingBox.isEmpty())continue;

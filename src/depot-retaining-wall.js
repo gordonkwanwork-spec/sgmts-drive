@@ -11,8 +11,11 @@ const intersect=(a,b)=>{
  const f=(side*clearance-setback(a))/(setback(b)-setback(a));
  return a.map((v,i)=>v+f*(b[i]-v));
 };
-const first=intersect(SITE[6],SITE[7]),last=intersect(SITE[7],SITE[8]);
-const crest=[first,last,SITE[8]];
+// The platform's corner is cut back only where it would reach the footway. Road D3 on its gazette line passes clear of it:
+// there the wall follows the depot's own edge (extending that edge to the road would fold the wall across the carriageway).
+const clear=side*setback(SITE[7])>=clearance;
+const first=clear?SITE[7]:intersect(SITE[6],SITE[7]);
+export const crest=clear?[first,SITE[8]]:[first,intersect(SITE[7],SITE[8]),SITE[8]];
 const spans=crest.slice(1).map(([bx,bz],i)=>{
  const [x,z]=crest[i],len=Math.hypot(bx-x,bz-z),tx=(bx-x)/len,tz=(bz-z)/len;
  return {x,z,tx,tz,len,nx:tz,nz:-tx};

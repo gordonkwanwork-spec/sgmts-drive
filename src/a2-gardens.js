@@ -105,26 +105,8 @@ export function buildSquarePaving(group){
 
    [-49,101,4.5,6.5,1,1]
   ])island(x,z,rx,rz,bend,n);
-  // Landscaped terraced gardens and planters across the newly added A2 riverside
-  // square, keeping station entrance axes, turning-head approaches and river edges open.
+  // The rest of the square is laid out in a2-square-life.js.
   for(const [x,z,rx,rz,bend,levels,hasTrees] of [
-   // North riverside plaza
-   [90,-330,5.8,11,-1.6,2,true],[58,-304,6.2,12,1.8,2,true],[88,-296,5.2,11,1.2,1,true],
-   [64,-264,6.5,14,1.8,2,true],[76,-222,6.0,14,-1.6,2,true],[44,-230,5.2,12,1.2,1,true],
-   [-56,-240,3.8,10,.6,1,true],
-   // North-central east forecourt
-   [56,-186,6.5,14,-2.0,2,true],[28,-172,4.6,12,1.2,1,true],
-   [32,-132,5.2,12,-1.4,1,true],[58,-122,5.5,11,1.2,2,true],
-   // Main east station plaza
-   [42,-52,5.8,12,-1.4,1,true],[76,-32,7.0,15,2.0,2,true],[42,-18,5.5,11,1.5,2,true],
-   [98,-6,6.2,14,-1.6,2,true],[62,12,7.8,16,2.4,2,true],[36,16,5.0,11,-1.2,1,true],
-   [98,24,5.8,12,1.4,1,true],[104,54,6.2,15,-1.8,2,true],[68,56,7.0,14,1.8,2,true],
-   [38,68,5.5,13,1.2,1,true],[76,88,6.8,14,-2.0,2,true],[42,98,5.2,11,-1.0,1,true],
-   [106,92,5.5,12,1.4,1,true],
-   // South-west and south-east newly added square
-   [-42,134,6.8,14,-1.8,2,true],[-22,154,5.2,13,1.4,1,true],[-38,174,5.5,12,-1.2,1,true],
-   [36,130,5.8,12,1.5,2,true],[60,124,5.2,10,-1.2,1,true],[34,162,6.5,14,-1.8,2,true],
-   [64,166,6.0,13,1.6,2,true],[92,170,5.2,10,-1.2,1,true],[22,188,4.5,9,1.0,1,true],
    // Low shrub and flowering planters beneath the Tuen Ma Line viaduct (between piers)
    [0,145,3.6,9.5,0,1,false],[0,177,3.6,9.5,0,1,false],[0,209,3.4,8.5,0,1,false],
    [.8,-143,3.6,9.5,0,1,false],[3.6,-175,3.6,9.5,0,1,false]
