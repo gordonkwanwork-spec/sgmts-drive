@@ -76,7 +76,7 @@ const FRAG=`#include <emissivemap_fragment>
 // Hook the mask into a lit material's shader; levels = {tail,head,reverse} uniforms shared by the whole vehicle.
 export function useLampMask(material,mask,levels){
  material.lensMask=mask;
- material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,{lampMask:{value:mask},lampTail:levels.tail,lampHead:levels.head,lampReverse:levels.reverse});
+ material.onBeforeCompile=shader=>{T.Material.prototype.onBeforeCompile.call(material,shader);Object.assign(shader.uniforms,{lampMask:{value:mask},lampTail:levels.tail,lampHead:levels.head,lampReverse:levels.reverse});
   shader.fragmentShader='uniform sampler2D lampMask;uniform float lampTail,lampHead,lampReverse;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',FRAG);};
  material.customProgramCacheKey=()=>'vehicle-lamps';material.needsUpdate=true;
 }

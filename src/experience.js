@@ -1,5 +1,5 @@
 import {routeDistance,trimSurvey} from './street/drive-visibility.js';
-import {cabSchedule,detailCull,renderViews} from './view-schedule.js';
+import {UNSEEN,cabSchedule,detailCull,quickFigureBounds,renderViews} from './view-schedule.js';
 import {createRain,lightWindows,roadReflections} from './street/weather-effects.js';
 import {promenadePose,riverFrames} from './a2-river.js';
 import {freezeStatic,skipWhenHidden} from './scene-freeze.js';
@@ -29,7 +29,7 @@ import {createCrowd} from './crowd.js';
 import {autoFullscreen,toggleFullscreen} from './fullscreen.js';
 import {characterLighting,contactShadow,poseCyclist,posePedestrian,tripoPlayer} from './street-models.js';
 import {journeyTerminus,nextStationIndex,fleetPlan,parkingScore,stationStopTarget,NOSE,announcementText} from './service.js';
-import {terminalCurve,depotCurve,depotExitCurve} from './routes.js';
+import {terminalCurve,depotCurve,depotInner,depotExitCurve} from './routes.js';
 import {crossingY,ROAD as crossingSurfaceLift} from './city/crossings.js';
 import {junctionPavement,sideCrossing,crossingGeometry} from './alignment.js';
 import {crossingRoutes} from './city/traffic-routes.js';
@@ -61,7 +61,7 @@ import {PHASE2_STOPS,PHASE2_MAIN,PHASE2_A9_LOOP} from './phase2-alignment.js';
 import {finishDrive,groundMaterials,paveForecourt,surveyGround,paintSurvey} from './street/drive-materials.js';
 import {createLeafTrees,harvestTrees,breeze,treeNight} from './street/leaf-trees.js';
 import {loadFeatureTrees} from './street/feature-trees.js';
-import {setWetEffects,setWetWeather,installWetTrial,placeWetTrial,updateWet,WET} from './wet-trial.js';
+import {setWetEffects,setWetWeather,installWetTrial,placeWetTrial,markStreet,updateWet,WET} from './wet-trial.js';
 import {FX,TRIAL_STOP,setEffects,placeTrial,trialAt} from './look-trial.js';
 import {lawnPatches,createLawn} from './street/lawn.js';
 import {computeGroundPlan,planned as groundPlanned} from './city/ground-plan.js';
@@ -70,6 +70,7 @@ import {buildD6Underpass} from './city/d6-underpass.js';
 import unseen from './city/unseen.json' with {type:'json'};
 import {corridorPlanting} from './city/corridor-planting.js';
 import {baked,loadBaked,takeRecording} from './baked.js';
+import {surveySeen,createSight} from './unseen.js';
 import {installCorridorSurfaces} from './street/corridor-surfaces.js';
 import {TIN_YING_RAMP,TIN_YING_RAMP_JOIN,roadEarthworks} from './tin-ying.js';
 import {pointInPolygon} from './lots/wand.js';
@@ -121,6 +122,7 @@ const crossingAllowed=phase2?keepA8Crossing:()=>true;
 if(phase2)setCycleTrackEnd(A8_CYCLE_END);
 const {length:LENGTH,stops:STOPS,sample,roadSection,project,projectFrame,laneOffset,curveRadius,laneRadius,returnOffset,end:END_STOP}=serviceRoute(phase2);
 const driveDistance=routeDistance(sample,LENGTH);
+let sight=null,farDetail=null;
 const driveStats={shells:0,omitted:0,removedBuildings:0};
 const tinYingJoin=phase2?project(PHASE2_MAIN.sample(TIN_YING_RAMP_JOIN).x,PHASE2_MAIN.sample(TIN_YING_RAMP_JOIN).z):Infinity;
 const nearTinYingTurn=()=>phase2&&state.mode==='explore'&&!state.returning&&!state.depotRoute&&state.s>=tinYingJoin-125&&state.s<=tinYingJoin+.8;
@@ -150,6 +152,7 @@ const $=s=>document.querySelector(s),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),sm
 const point=(s,lat=0)=>{let p=sample(s);return new T.Vector3(p.x+p.lx*lat,p.y,p.z+p.lz*lat);};
 const state={screen:'loading',mode:'service',avatar:'drive',tinYingDistance:null,condition:'morning',headway:300,s:stationStopTarget(STOPS[0]),v:0,lat:5.4,steer:0,yaw:0,park:true,door:0,doorTarget:0,doorSide:1,ramp:0,rampTarget:0,index:0,phase:'approach',dwell:0,pax:0,score:0,energy:0,regen:0,battery:92,time:0,cruise:false,guide:true,cam:0,muted:false,indicator:0,accel:0,travel:0,served:[],skipped:[],missed:[],incidents:0,penalties:0,crashed:false,hold:0,priority:false,loopS:0,loopDone:false,requestAck:false,requestRequired:false,freeX:0,freeY:0,freeZ:0,freeS:0,freeSpeed:0,freeHeading:0,frameTimes:[],frames:0};
 const mobile=matchMedia('(pointer:coarse)').matches;document.documentElement.classList.toggle('mobile',mobile);
+quickFigureBounds();
 const keys=new Set(), errors=[];let ready=false,arrivalBoards=[],boardClock=-1,riders=null,riderSeats=new Set(),vehicle,ai=[],depotVehicles=[],stations=[],signalObjects=[],traffic=[],walkerObjects=[],plazaPeople=[],sitters=[],joggers=[],seats=[],crossers=[],cyclists=[],dogs=[],cityCatActors=[],plazaCats=[],last=performance.now(),hudTick=0,elapsed=0,toastTime=0,cruiseTarget=0;
 const cats=()=>[...cityCatActors,...plazaCats];
 // Near plane per camera: 24-bit depth resolves about d²/(near·2²⁴), so the furthest usable near plane keeps kerbs, paint and
@@ -1971,7 +1974,7 @@ async function boot(){try{let loaded=0;
  const kitSites=cityBlocks.map(p=>({id:p.id,shellOnly:corridorWorld&&driveDistance(...p.c,Math.hypot(p.w,p.d)*.5)>215,poly:p.poly.map(([x,z])=>({x,z})),edges:p.roles.map(role=>({role})),yaw:p.yaw,y:p.y-.15,modern:p.type,seed:p.seed}));// kit ground floor (y 0.15) on the plinth
  driveStats.shells=kitSites.filter(p=>p.shellOnly).length;
  await breathe();
- kitCity=renderModernBuildings(kitSites,{near:mobile?82:140,staticCity:true});scene.add(kitCity);await kitCity.userData.ready;
+ kitCity=renderModernBuildings(kitSites,{near:mobile?180:320,staticCity:true});scene.add(kitCity);await kitCity.userData.ready;
  // Every plot stands on a paved plinth flush with its street's footway, with a forecourt out to the footway (blocks.js
  // plotPaving): hardscape runs unbroken from the kerb to the building, and no building stands in grass.
  let plotPavingMesh=null;{const {pos,idx}=plotPaving(cityBlocks,[...cityBlocks.roads,...corridorFrontage.edges]),geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();
@@ -2174,12 +2177,32 @@ async function boot(){try{let loaded=0;
  await breathe();
  facadeLighting=lightWindows(scene);
  await breathe();
+ if(corridorWorld&&!captureWorld){// what cannot be seen from the tram's routes is not drawn
+  const skip=new Set([sky,atmosphere.night,atmosphere.clouds,windParticles,rainEffect,...environment.groups,leafTrees?.root,lawn?.root]);// the sky goes with the camera; one sees between leaves
+  const seen=baked('seen from the line',()=>{
+   if(!startupParams.has('bake'))return null;
+   const route=(length,sample)=>({length,at:s=>{const q=sample(s);return {...q,y:q.y??renderedGround(q.x,q.z)};}}),branch=c=>{const L=c.getLength();return route(L,s=>{const q=c.getPointAt(Math.min(1,s/L)),t=c.getTangentAt(Math.min(1,s/L));return {x:q.x,z:q.z,tx:t.x,tz:t.z};});};
+   return surveySeen(renderer,scene,skip,kitCity,[route(LENGTH,sample),route(LOOP.length,s=>LOOP.sample(s)),route(TIN_YING_RAMP.length,s=>TIN_YING_RAMP.sample(s)),branch(depotCurve),branch(depotInner)]);});
+  sight=createSight(scene,skip,kitCity,seen);
+  // Things that move, and fittings with their own updates, go by the ground they stand on and by how far they can be made out.
+  const under=(o,skip)=>{const l=[];o.traverse(m=>{if(m.isMesh&&!skip?.has(m))l.push(m);});return l;};
+  const show=list=>{const masks=new Map();return on=>{for(const m of list())if(on)m.layers.mask=masks.get(m)??m.layers.mask;else{masks.set(m,m.layers.mask);m.layers.mask=UNSEEN;}};};
+  const watch=(o,radius,limit,at=()=>o.position,list=()=>under(o))=>sight?.watch({at,radius,limit,show:show(list)});
+  for(const t of railway.trains)for(const {root,bogies} of t.cars){const at=()=>root.position,gear=new Set(bogies.flatMap(b=>under(b))),body=under(root,gear);watch(root,13,250,at,()=>gear);watch(root,13,1500,at,()=>body);}
+  for(const a of traffic)if(a.group)watch(a.group,6,mobile?450:700);
+  const middle=new T.Box3();scene.updateMatrixWorld(true);
+  scene.traverse(m=>{
+   if(m.isInstancedMesh&&/^(parked |ramp (trucks|wheels))/.test(m.name)&&m.boundingSphere)watch(m,m.boundingSphere.radius,900,()=>m.boundingSphere.center);
+   else if(m.isMesh&&!m.isSkinnedMesh&&/^(Station adverts|Billboard|Arrival screen|Lift door|Fence banner)/.test(m.name)){const s=middle.setFromObject(m).getBoundingSphere(new T.Sphere());if(s.radius<60)watch(m,s.radius,700,()=>s.center);}
+  });
+ }
+ await breathe();
  collectSolids(scene,[sky,windParticles,rainEffect,player.group,...[...walkerObjects,...crossers,...plazaPeople,...joggers,...cyclists,...bikes,...birds,...scooters,...cityWalkers,...dogs,...cats()].map(a=>a.group),...dogs.map(d=>d.leash)]);resetStreetLife();state.s=stopTarget(STOPS[1]);state.lat=5.4;poseTram(vehicle,state.s,state.lat);environment.update(state.s);weather();tuneShadows();
  startupStage('build stations, vehicles and service');
  // Render the title's actual camera view behind the film, including its first shader compilation. Someone who has already
  // chosen Begin is waiting on the loader and goes straight on.
  let waiting=state.screen;state.screen='menu';
- const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');if(mobile)farDetail=detailCull(scene);
+ const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');if(corridorWorld)markStreet(scene);farDetail=detailCull(scene,mobile,sight);
  waiting=state.screen;state.screen='menu';
  frame(performance.now());
  state.screen=waiting;
@@ -2244,8 +2267,8 @@ function applyGovernor(){
  if(gfx.settings.scale==='auto'&&renderer.getPixelRatio()!==governor.ratio){
   renderer.setPixelRatio(governor.ratio);atmosphere.setSize(innerWidth,innerHeight);
  }
- const keep=1-.15*governor.shed;setSceneryScale(keep);if(kitCity?.userData?.lod){kitCity.userData.lod.near=Math.round((mobile?82:108)*keep);kitCity.userData.update?.(camera,true);}setGraphics(atmosphere.cinematic);governor.suspend(1);}
-let lastNow=0,farDetail=null;
+ const keep=1-.15*governor.shed;setSceneryScale(keep);setGraphics(atmosphere.cinematic);governor.suspend(1);}
+let lastNow=0;
 document.addEventListener('visibilitychange',()=>{last=lastNow=performance.now();governor.suspend();if(document.hidden)keys.clear();});
 function frame(now){if(document.hidden){requestAnimationFrame(frame);return;}if(state.screen==='loading'){if(ready)requestAnimationFrame(frame);return;}renderer.info.reset();const t0=performance.now();draw(now);lastCpu=performance.now()-t0;const i=renderer.info;
  gfx.frame(now-lastNow,lastCpu,{calls:i.render.calls,triangles:i.render.triangles,width:renderer.domElement.width,height:renderer.domElement.height,ratio:renderer.getPixelRatio(),geometries:i.memory.geometries,textures:i.memory.textures,govRatio:governor.ratio,shed:governor.shed});lastNow=now;requestAnimationFrame(frame);}
@@ -2269,10 +2292,10 @@ function draw(now){
   b.group.visible=b===player.bike||Math.abs(b.s-subjectS)<range&&b.group.position.distanceToSquared(camera.position)<range*range;
  }
  if(state.mode!=='control'||state.screen==='menu')aim(dt);
- const autoFar=raining(state.condition)&&!captureWorld?570:(captureWorld?3500:dark(state.condition)?1500:1900)*(1-.15*governor.shed);// any nearer in rain and the edge of the world cuts towers in half
+ const autoFar=captureWorld?3500:6000;// the whole city, always: a nearer limit, or one that moves with the load, slices towers into view
  const far=gfx.settings.far==='auto'?autoFar:gfx.settings.far;
  if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
- setView(renderer,camera);environment.update(subjectS,elapsed,camera.position);farDetail?.(camera.position,1-.15*governor.shed);
+ setView(renderer,camera);environment.update(subjectS,elapsed,camera.position);farDetail?.(camera.position,1-.15*governor.shed,raining(state.condition)?600:1900);if(kitCity?.userData.lod)kitCity.userData.lod.near=(mobile?180:320)*(raining(state.condition)?.7:1);// rain hides sooner
  breeze.value=elapsed*1.1;leafTrees?.update(camera);lawn?.update(camera);atmosphere.corners=FX.uFx.value.w*trialAt(camera.position.x,camera.position.z);
  railway.update(state.time,camera);const worldSoundLevel=state.screen==='driving'?1:state.screen==='menu'?.3:0;audio.updateRailwaySound(railway.trains,camera,worldSoundLevel,dt);
  if(state.screen==='driving')westernTerrain.update(camera.position.x,camera.position.z,now);
@@ -2299,8 +2322,7 @@ function draw(now){
  atmosphere.update(dt,elapsed,renderedGround(look.x,look.z),rainEffect.visible&&cockpitLive());
  {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow&&sun.shadow.intensity){shadowTick++;const interval=mobile?2:(sunMovedSinceShadow?2:4);if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
   corridorWeather?.track(vehicle.sections);
-  if(corridorWorld)updateWet({renderer,scene,camera,s:subjectS,time:elapsed,lamps:environment.lampPositions,signals:environment.signals,sections:vehicle.sections,direct:!atmosphere.cinematic,
-   hidden:()=>[...vehicle.sections,...ai.flatMap(a=>a.sections),...traffic.map(c=>c.group),rainEffect,windParticles]});
+  if(corridorWorld)updateWet({renderer,scene,camera,s:subjectS,time:elapsed,lamps:environment.lampPositions,signals:environment.signals,sections:vehicle.sections,direct:!atmosphere.cinematic});
   const refreshFeed=feedDue(now,cockpitLive(),state.park&&Math.abs(state.v)<.01&&!state.doorTarget&&state.door===0);
   const gloss=reflectRoad&&atmosphere.cinematic&&governor.shed<2?
    (raining(state.condition)?1:dark(state.condition)?.6:0):0;
@@ -2320,7 +2342,7 @@ function draw(now){
 }
 addEventListener('resize',()=>{governor.suspend(1);renderer.setSize(innerWidth,innerHeight);atmosphere.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();stackLayoutKey='';if(state.screen==='driving')placeStack();});
 setUiTheme(document.body.dataset.uiTheme);
-window.__sgmts={THREE:T,view:VIEW,wet:WET,effects:setEffects,lanes:{lane:laneOffset,back:returnOffset},get leafTrees(){return leafTrees;},get lawn(){return lawn;},get riders(){return riders;},get parkingLotLife(){return parkingLotLife;},get cityTraffic(){return cityTraffic;},playerCar,get cityPeople(){return cityPeople;},get cityCats(){return cityCats;},dogs,cats,updateRiders,bubbles,solid,crowdPeople,player,fitOneLine,state,atmosphere,STOPS,LENGTH,END_STOP,sample,LOOP,renderer,scene,camera,errors,reset,action,stopTarget,dockError,get ready(){return ready;},get vehicle(){return vehicle;},get manifest(){return manifest;},get signals(){return signalObjects;},get environment(){return environment;},get railway(){return railway;},railwaySoundStatus:audio.railwaySoundStatus,get traffic(){return traffic;},get ai(){return ai;},get crossers(){return crossers;},get cyclists(){return cyclists;},actors,update,terminalStep,terminalLength,weather,lightScene,nextDispatch,get depotVehicles(){return depotVehicles;},get walkers(){return walkerObjects;},get sitters(){return sitters;},get joggers(){return joggers;},get plazaPeople(){return plazaPeople;},seats,toggleSit,player,bikes,toggleAvatar,talk,updateAvatar,orbit,keys,aim,get birds(){return birds;},get stations(){return stations;},CAMERAS,signalAt,JUNCTIONS,setCamera:n=>{state.cam=n;resetOrbit();firstCamera=true;shadowForce=true;},pose:()=>poseTram(vehicle,state.s,state.lat),musicStatus:audio.musicStatus,announcementStatus:audio.announcementStatus,announce:audio.announce,proof:false,simulationRate:1,get ff(){return ffRate;},ffBlock,hudOverlaps,coach:()=>{const st=STOPS[state.index];return coach(st,st?(stopTarget(st)-state.s)*travelDirection():0,state.mode==='turnback',state.mode==='explore');},makeSchedule,clockText,NOSE,laneOffset,roadSection,get plots(){return cityPlotsDrawn;}};
+window.__sgmts={THREE:T,get sight(){return sight;},view:VIEW,wet:WET,effects:setEffects,lanes:{lane:laneOffset,back:returnOffset},get leafTrees(){return leafTrees;},get lawn(){return lawn;},get riders(){return riders;},get parkingLotLife(){return parkingLotLife;},get cityTraffic(){return cityTraffic;},playerCar,get cityPeople(){return cityPeople;},get cityCats(){return cityCats;},dogs,cats,updateRiders,bubbles,solid,crowdPeople,player,fitOneLine,state,atmosphere,STOPS,LENGTH,END_STOP,sample,LOOP,renderer,scene,camera,errors,reset,action,stopTarget,dockError,get ready(){return ready;},get vehicle(){return vehicle;},get manifest(){return manifest;},get signals(){return signalObjects;},get environment(){return environment;},get railway(){return railway;},railwaySoundStatus:audio.railwaySoundStatus,get traffic(){return traffic;},get ai(){return ai;},get crossers(){return crossers;},get cyclists(){return cyclists;},actors,update,terminalStep,terminalLength,weather,lightScene,nextDispatch,get depotVehicles(){return depotVehicles;},get walkers(){return walkerObjects;},get sitters(){return sitters;},get joggers(){return joggers;},get plazaPeople(){return plazaPeople;},seats,toggleSit,player,bikes,toggleAvatar,talk,updateAvatar,orbit,keys,aim,get birds(){return birds;},get stations(){return stations;},CAMERAS,signalAt,JUNCTIONS,setCamera:n=>{state.cam=n;resetOrbit();firstCamera=true;shadowForce=true;},pose:()=>poseTram(vehicle,state.s,state.lat),musicStatus:audio.musicStatus,announcementStatus:audio.announcementStatus,announce:audio.announce,proof:false,simulationRate:1,get ff(){return ffRate;},ffBlock,hudOverlaps,coach:()=>{const st=STOPS[state.index];return coach(st,st?(stopTarget(st)-state.s)*travelDirection():0,state.mode==='turnback',state.mode==='explore');},makeSchedule,clockText,NOSE,laneOffset,roadSection,get plots(){return cityPlotsDrawn;}};
 show('menu');$('#load').classList.add('hidden');
 boot();
 

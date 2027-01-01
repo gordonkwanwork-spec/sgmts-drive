@@ -9,13 +9,13 @@ import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 // Reference: valley.mengto.here.now — height fog with sun in-scatter, clouds, AO, sun shafts, bloom and a film grade.
 
 // ---- Height fog with aerial perspective, patched into every built-in material ----
-export const ATMOS={uSunDir:{value:new T.Vector3(0,1,0)},uSunFog:{value:new T.Color()},uFogFalloff:{value:.03},uFogBase:{value:0},uClearAir:{value:0}};
+export const ATMOS={uSunDir:{value:new T.Vector3(0,1,0)},uSunFog:{value:new T.Color()},uFogFalloff:{value:.03},uFogBase:{value:0},uClearAir:{value:0},uFogHigh:{value:new T.Vector4()}};// uFogHigh: the sky's colour well above the horizon, and 1 once set
 T.ShaderChunk.fog_pars_vertex='#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogWorld;\n#endif';
 // World-space ray from the camera: rotate the view-space position back with the transposed view matrix.
 T.ShaderChunk.fog_vertex='#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n vFogWorld = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n#endif';
 T.ShaderChunk.fog_pars_fragment=`#ifdef USE_FOG
  uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogWorld;
- uniform vec3 uSunDir; uniform vec3 uSunFog; uniform float uFogFalloff; uniform float uFogBase, uClearAir;
+ uniform vec3 uSunDir; uniform vec3 uSunFog; uniform float uFogFalloff; uniform float uFogBase, uClearAir; uniform vec4 uFogHigh;
  #ifdef FOG_EXP2
   uniform float fogDensity;
  #else
@@ -30,7 +30,9 @@ T.ShaderChunk.fog_fragment=`#ifdef USE_FOG
   // Preserve the sandbox's clear foreground while retaining aerial perspective over the full route.
   float fogOptical = fogDensity * max(0., fogDist - uClearAir) * exp(-uFogFalloff * max(cameraPosition.y - uFogBase, -40.0)) * (abs(fogK) > 1e-4 ? (1.0 - exp(-fogK)) / fogK : 1.0);
   float fogFactor = 1.0 - exp(-fogOptical);
-  vec3 fogTint = mix(fogColor, uSunFog, pow(max(dot(fogRay, uSunDir), 0.0), 6.0));
+  // Far things melt into the sky that is behind them: the horizon's colour low down, the sky's (or the cloud's) higher up, on the cloud deck's own curve.
+  vec3 fogTint = mix(fogColor, linearToOutputTexel(vec4(uFogHigh.rgb, 1.)).rgb, uFogHigh.a * smoothstep(0., .3, fogRay.y));
+  fogTint = mix(fogTint, uSunFog, pow(max(dot(fogRay, uSunDir), 0.0), 6.0));
  #else
   float fogFactor = smoothstep(fogNear, fogFar, vFogDepth); vec3 fogTint = fogColor;
  #endif
@@ -43,15 +45,15 @@ T.Material.prototype.onBeforeCompile=function atmosphereUniforms(shader){Object.
 const dir=(elevation,azimuth)=>new T.Vector3(Math.cos(elevation)*Math.sin(azimuth),Math.sin(elevation),Math.cos(elevation)*Math.cos(azimuth));
 const DEG=Math.PI/180;
 export const LOOKS={
- morning:{sun:dir(34*DEG,-104*DEG),sunColor:0xffefd4,sunI:3.75,hemi:[0xdfe8f1,0xaa9a80,1.12],env:.48,exposure:1,fog:0xbdd0dc,sunFog:0xffeace,density:.00125,clearAir:130,
+ morning:{sun:dir(34*DEG,-104*DEG),sunColor:0xffefd4,sunI:3.75,hemi:[0xdfe8f1,0xaa9a80,1.12],env:.48,exposure:1,fog:0xd3dfe6,fogHigh:0xa6c8e0,sunFog:0xffeace,density:.0009,clearAir:130,
   cloud:{cover:.27,lit:0xffffff,shade:0x9aa9b8,opacity:.70},bloom:[.16,.55,1.35],shafts:.45,grade:{shadow:[.96,1,1.06],high:[1.04,1,.95],sat:1.06,contrast:1.05},sky:{turbidity:2.6,rayleigh:1.2,mie:.004,g:.82}},
- sunset:{sun:dir(5.5*DEG,-98*DEG),sunColor:0xffb26e,sunI:2.6,hemi:[0xe8c9a7,0x5e5448,.36],env:.75,exposure:1.0,fog:0xd7c1a6,sunFog:0xffb77a,density:.0014,
+ sunset:{sun:dir(5.5*DEG,-98*DEG),sunColor:0xffb26e,sunI:2.6,hemi:[0xe8c9a7,0x5e5448,.36],env:.75,exposure:1.0,fog:0xd7c1a6,fogHigh:0xc3bbb4,sunFog:0xffb77a,density:.0014,
   cloud:{cover:.5,lit:0xffb27a,shade:0x6d5f70,opacity:.9},bloom:[.24,.6,1.2],shafts:.9,grade:{shadow:[.93,.97,1.08],high:[1.08,1,.9],sat:1.12,contrast:1.08},sky:{turbidity:4.5,rayleigh:2.2,mie:.006,g:.86}},
- rain:{sun:dir(38*DEG,-140*DEG),sunColor:0xc9d3dc,sunI:.9,hemi:[0xaab8bf,0x55605a,.75],env:.65,exposure:1.0,fog:0x758e9e,sunFog:0xabc1d1,density:.0041,
+ rain:{sun:dir(38*DEG,-140*DEG),sunColor:0xc9d3dc,sunI:.9,hemi:[0xaab8bf,0x55605a,.75],env:.65,exposure:1.0,fog:0x758e9e,fogHigh:0x869096,sunFog:0xabc1d1,density:.0041,
   cloud:{cover:.95,lit:0x9ea8ae,shade:0x4f575d,opacity:1},bloom:[.12,.5,1.3],shafts:0,grade:{shadow:[.97,1,1.04],high:[.98,1,1.02],sat:.82,contrast:1.02},sky:{turbidity:10,rayleigh:.6,mie:.02,g:.7}},
- night:{sun:dir(42*DEG,60*DEG),sunColor:0xa9c3ee,sunI:.28,hemi:[0x637ca7,0x303446,.4],env:.44,exposure:1.18,fog:0x132538,sunFog:0x223851,density:.0032,
+ night:{sun:dir(42*DEG,60*DEG),sunColor:0xa9c3ee,sunI:.28,hemi:[0x637ca7,0x303446,.4],env:.44,exposure:1.18,fog:0x132538,fogHigh:0x0b111b,sunFog:0x223851,density:.0032,
   cloud:{cover:.35,lit:0x4a5b7a,shade:0x1a2231,opacity:.7},bloom:[.42,.62,.86],shafts:0,grade:{shadow:[.94,.98,1.1],high:[1.06,1,.92],sat:1.04,contrast:1.06},sky:{turbidity:2,rayleigh:.4,mie:.004,g:.8}},
- nightrain:{sun:dir(42*DEG,60*DEG),sunColor:0x9fb2cc,sunI:.16,hemi:[0x5f7391,0x2c3140,.42],env:.42,exposure:1.22,fog:0x17232f,sunFog:0x1f2c3a,density:.0048,
+ nightrain:{sun:dir(42*DEG,60*DEG),sunColor:0x9fb2cc,sunI:.16,hemi:[0x5f7391,0x2c3140,.42],env:.42,exposure:1.22,fog:0x17232f,fogHigh:0x252f3c,sunFog:0x1f2c3a,density:.0048,
   cloud:{cover:.95,lit:0x2f3b4b,shade:0x141b24,opacity:1},bloom:[.46,.66,.8],shafts:0,grade:{shadow:[.94,.99,1.08],high:[1.05,1,.93],sat:1,contrast:1.05},sky:{turbidity:2,rayleigh:.4,mie:.004,g:.8}},
 };
 
@@ -61,9 +63,9 @@ const NOISE=`float h21(vec2 p){p=fract(p*vec2(233.34,851.73));p+=dot(p,p+23.45);
  float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
  float fbm(vec2 p){float v=0.0,a=.5;for(int i=0;i<3;i++){v+=a*n2(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}`;
 function cloudDome(corridor){
- const m=new T.ShaderMaterial({uniforms:{uTime:{value:0},uCover:{value:.4},uLit:{value:new T.Color()},uShade:{value:new T.Color()},uOpacity:{value:1},uSunDir:ATMOS.uSunDir,uSunCol:{value:new T.Color()},uHorizon:{value:new T.Color()},uCorridor:{value:corridor?1:0}},
+ const m=new T.ShaderMaterial({uniforms:{uTime:{value:0},uCover:{value:.4},uLit:{value:new T.Color()},uShade:{value:new T.Color()},uOpacity:{value:1},uSunDir:ATMOS.uSunDir,uSunCol:{value:new T.Color()},uHorizon:{value:new T.Color()},uOvercast:{value:0},uCorridor:{value:corridor?1:0}},
   vertexShader:domeVertex,transparent:true,depthWrite:false,depthTest:true,side:T.BackSide,fog:false,
-  fragmentShader:`uniform float uTime,uCover,uOpacity,uCorridor; uniform vec3 uLit,uShade,uSunDir,uSunCol,uHorizon; varying vec3 vRay; ${NOISE}
+  fragmentShader:`uniform float uTime,uCover,uOpacity,uCorridor,uOvercast; uniform vec3 uLit,uShade,uSunDir,uSunCol,uHorizon; varying vec3 vRay; ${NOISE}
   void main(){ vec3 rd=normalize(vRay); if(rd.y<0.005) discard;
    // Project onto a deck ~1.2 km up; drift with the wind.
    vec2 p=rd.xz/rd.y*1.2+vec2(uTime*.012,uTime*.004);
@@ -83,7 +85,8 @@ function cloudDome(corridor){
     d=coverage;
    }
    float fade=smoothstep(.005,.14,rd.y); col=mix(uHorizon,col,smoothstep(.0,.3,rd.y));
-   gl_FragColor=vec4(col,d*fade*uOpacity); }`});
+   // Under a closed deck no clear sky shows along the horizon either.
+   gl_FragColor=linearToOutputTexel(vec4(col,mix(d*fade,1.,uOvercast)*uOpacity)); }`});
  const mesh=new T.Mesh(new T.SphereGeometry(1400,48,24),m);mesh.name='Cloud deck';mesh.frustumCulled=false;mesh.renderOrder=-9;return mesh;
 }
 function nightDome(){
@@ -293,13 +296,13 @@ export function createAtmosphere({renderer,scene,camera,sky,sun,ambient,quality,
   get sunShift(){return shift;},
   setCondition(name){
    condition=name;look={...(LOOKS[name]||LOOKS.morning)};aim();const isNight=dark(name);
-   ATMOS.uSunDir.value.copy(look.sun);ATMOS.uSunFog.value.set(look.sunFog);ATMOS.uClearAir.value=look.clearAir??0;
+   ATMOS.uSunDir.value.copy(look.sun);ATMOS.uSunFog.value.set(look.sunFog);ATMOS.uClearAir.value=look.clearAir??0;{const h=new T.Color(look.fogHigh);ATMOS.uFogHigh.value.set(h.r,h.g,h.b,1);}
    sky.visible=!isNight;night.visible=isNight;
    const su=sky.material.uniforms;su.sunPosition.value.copy(look.sun);su.turbidity.value=look.sky.turbidity;su.rayleigh.value=look.sky.rayleigh;su.mieCoefficient.value=look.sky.mie;su.mieDirectionalG.value=look.sky.g;
    sun.color.set(look.sunColor);sun.intensity=look.sunI;ambient.color.set(look.hemi[0]);ambient.groundColor.set(look.hemi[1]);ambient.intensity=look.hemi[2];
    scene.fog.color.set(look.fog);scene.fog.density=look.density;scene.background=new T.Color(look.fog);
    renderer.toneMappingExposure=look.exposure;scene.environmentIntensity=look.env;
-   cu.uCover.value=look.cloud.cover;cu.uLit.value.set(look.cloud.lit);cu.uShade.value.set(look.cloud.shade);cu.uOpacity.value=look.cloud.opacity;cu.uSunCol.value.set(look.sunColor).multiplyScalar(isNight?.1:.6);cu.uHorizon.value.set(look.fog);
+   cu.uCover.value=look.cloud.cover;cu.uLit.value.set(look.cloud.lit);cu.uShade.value.set(look.cloud.shade);cu.uOpacity.value=look.cloud.opacity;cu.uOvercast.value=raining(name)?1:0;cu.uSunCol.value.set(look.sunColor).multiplyScalar(isNight?.1:.6);cu.uHorizon.value.set(look.fog);
    bake();
    if(bloom){[bloom.strength,bloom.radius,bloom.threshold]=look.bloom;}
   },

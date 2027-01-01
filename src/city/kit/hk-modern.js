@@ -19,12 +19,11 @@ const PART_BATCH={wall:'paint',trim:'paint',frame:'detail',detail:'detail',glass
 
 // ---------------------------------------------------------------- materials (shared by every render; never disposed)
 const NIGHT={value:0};
-// Detail dissolves (screen-door) over the last 70 m before the LOD distance, so swapping detail ↔ shell never pops.
-const FADE={value:new T.Vector2(1e9,1e9+1)};
+// A building changes between modelled and painted windows whole, far off. Dissolved by distance, a speckled seam climbs every tower the tram approaches.
 function patch(m,key,{vertex='',fragment=[]}){m.customProgramCacheKey=()=>'hkm-'+key;
- m.onBeforeCompile=s=>{s.uniforms.uNight=NIGHT;s.uniforms.uFade=FADE;Object.assign(s.uniforms,FX);
-  s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_INSTANCING\nvec4 hkWPos=modelMatrix*instanceMatrix*vec4(transformed,1.);\n#else\nvec4 hkWPos=modelMatrix*vec4(transformed,1.);\n#endif\nvHkD=distance(hkWPos.xyz,cameraPosition);vHkY=hkWPos.y;').replace('#include <common>','#include <common>\nvarying float vHkD;varying float vHkY;');
-  s.fragmentShader=s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nfloat hkF=1.-smoothstep(uFade.x,uFade.y,vHkD);if(hkF<1.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>hkF)discard;').replace('#include <common>','#include <common>\nuniform vec2 uFade;varying float vHkD;varying float vHkY;');
+ m.onBeforeCompile=s=>{T.Material.prototype.onBeforeCompile.call(m,s);/* the game's haze */s.uniforms.uNight=NIGHT;Object.assign(s.uniforms,FX);
+  s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_INSTANCING\nvec4 hkWPos=modelMatrix*instanceMatrix*vec4(transformed,1.);\n#else\nvec4 hkWPos=modelMatrix*vec4(transformed,1.);\n#endif\nvHkY=hkWPos.y;').replace('#include <common>','#include <common>\nvarying float vHkY;');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vHkY;');
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 iTint;\nvarying float vAux;\nvarying vec2 vMUv;\n')
    .replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb*=iTint.rgb;vAux=iTint.a;vMUv=uv;\n'+vertex);
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uNight;\nvarying float vAux;\nvarying vec2 vMUv;\n'+FRAG_LIB).replace('#include <fog_pars_fragment>','#include <fog_pars_fragment>\n'+FX_LIB+FX_RELIEF);if(key==='paint')s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>'+FX_GLOSS);
@@ -51,19 +50,20 @@ float hkHeight(vec2 uv,float id){float px=max(fwidth(uv.x),fwidth(uv.y)),near=1.
  if(id>4.5&&id<5.5)return h*.6-.016*near*hkGrid(uv,vec2(1.2,.6),.012);return h;}
 float hkShine(vec2 uv,float id){float r=id<.5?.62:id<2.5?.26:id<3.5?.36:id<4.5?.84:id<5.5?.28:.7;return clamp(r+.5*(hkNoise(uv*vec2(.9,.14))-.45),.2,1.);}
 `;
+const FITTING=[['#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(.96,.88,.76),vec3(.65,.76,.94),smoothstep(4.,26.,vHkY))*uNight*.18;']];
 const MATS={
  paint:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0}),'paint',{fragment:[['#include <color_fragment>','diffuseColor.rgb=hkFinish(diffuseColor.rgb,vMUv,vAux);'],
   ['#include <normal_fragment_maps>','normal=fxRelief(normal,hkHeight(vMUv,vAux),uFx.x*fxHere());'],
   ['#include <roughnessmap_fragment>','roughnessFactor=mix(roughnessFactor,hkShine(vMUv,vAux),uFx.x*fxHere());'],
   ['#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(.96,.88,.76),vec3(.65,.76,.94),smoothstep(4.,26.,vHkY))*uNight*.16;']]}),
- detail:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.25}),'detail',{fragment:[['#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(.96,.88,.76),vec3(.65,.76,.94),smoothstep(4.,26.,vHkY))*uNight*.18;']]}),
+ detail:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.25}),'detail',{fragment:FITTING}),
  glass:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.1,metalness:.6}),'glass',{fragment:[['#include <emissivemap_fragment>',
-  'float hkL=vAux>1.?vAux-1.:vAux;vec3 hkC=vAux>1.?vec3(.82,.92,1.):vec3(1.,.78,.47);float hkP=hkHash(floor(vMUv*vec2(.62,.31))+vAux*7.);totalEmissiveRadiance+=hkC*hkL*uNight*.85*step(.28,hkP)*(.45+.7*hkP);diffuseColor.rgb*=1.-.6*uNight*step(.01,hkL);']]}),
+  'float hkL=vAux>1.?vAux-1.:vAux;vec3 hkC=vAux>1.?mix(vec3(1.,.86,.66),vec3(.78,.88,1.),step(.45,hkHash(vec2(floor(vMUv.y*.31),vAux)))):vec3(1.,.78,.47);float hkP=hkHash(floor(vMUv*vec2(.62,.31))+vAux*7.);totalEmissiveRadiance+=hkC*hkL*uNight*.42*step(.28,hkP)*(.3+.9*hkP);diffuseColor.rgb*=1.-.6*uNight*step(.01,hkL);']]}),
  glow:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.45,metalness:0}),'glow',{fragment:[['#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*vAux*(.35+2.2*uNight);']]}),
 };
 // Shell: wall colour per vertex, window grid from attributes (bay, floor, window w/h fractions), lit cells at night.
 const SHELL=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,metalness:0});SHELL.customProgramCacheKey=()=>'hkm-shell';
-SHELL.onBeforeCompile=s=>{s.uniforms.uNight=NIGHT;Object.assign(s.uniforms,FX);
+SHELL.onBeforeCompile=s=>{T.Material.prototype.onBeforeCompile.call(SHELL,s);s.uniforms.uNight=NIGHT;Object.assign(s.uniforms,FX);
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 sGrid;attribute vec4 sGlass;attribute vec4 sMeta;attribute vec3 sTrim;varying vec4 vGrid;varying vec4 vGl;varying vec4 vMeta;varying vec3 vTrim;varying vec2 vSUv;\n')
   .replace('#include <uv_vertex>','#include <uv_vertex>\nvGrid=sGrid;vGl=sGlass;vMeta=sMeta;vTrim=sTrim;vSUv=uv;\n');
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uNight;varying vec4 vGrid;varying vec4 vGl;varying vec4 vMeta;varying vec3 vTrim;varying vec2 vSUv;\n'+FACADE+`
@@ -76,8 +76,8 @@ float hkWin=0.,hkLit=0.,hkTone=.5,hkRelief=0.,hkRough=.9;vec2 hkTilt=vec2(0.);`)
  else diffuseColor.rgb*=.92+.16*hkSoft(vSUv*.35);`)
   .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nfloat fxWall=uFx.x*fxHere();normal=normalize(normal+vec3(hkTilt.x*.05,hkTilt.y*.05,0.)*mix(fxWall*1.6,1.,hkWin));\nnormal=fxRelief(normal,hkRelief,fxWall);').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>'+FX_GLOSS)
   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,hkRough,uFx.x*fxHere()),.12,hkWin);')
-  .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.35,hkWin);')
-  .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat hkB=fract(vMeta.y*13.);vec3 hkC=hkTone<.25+.5*hkB?mix(vec3(1.,.66,.34),vec3(1.,.84,.6),hkTone*2.):hkTone<.9?vec3(.8,.9,1.):vec3(.62,.78,1.);   /* per-window warm tungsten / neutral / cool LED, mix set per building */\ntotalEmissiveRadiance+=hkC*(.45+.75*fract(hkTone*7.31))*hkLit*hkWin*uNight*.8+diffuseColor.rgb*mix(vec3(.95,.84,.7),vec3(.62,.74,.92),smoothstep(4.,22.,vSUv.y))*uNight*.15*(1.-hkWin*.5);');};
+  .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.6,hkWin);')
+  .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat hkB=fract(vMeta.y*13.);vec3 hkC=hkTone<.25+.5*hkB?mix(vec3(1.,.66,.34),vec3(1.,.84,.6),hkTone*2.):hkTone<.9?vec3(.8,.9,1.):vec3(.62,.78,1.);   /* per-window warm tungsten / neutral / cool LED, mix set per building */\ntotalEmissiveRadiance+=hkC*(.45+.75*fract(hkTone*7.31))*hkLit*hkWin*uNight*.45+diffuseColor.rgb*mix(vec3(.95,.84,.7),vec3(.62,.74,.92),smoothstep(4.,22.,vSUv.y))*uNight*.15*(1.-hkWin*.5);');};
 
 // ---------------------------------------------------------------- kit
 let kitPromise=null,kitReady=null;   // kitReady: the loaded kit, so later renders build synchronously (planner thumbnails)
@@ -204,20 +204,37 @@ function connectMallBridges(sink){
  return lengths;
 }
 
+// A wall's pieces are drawn only while the eye stands in front of that wall. `side`: the wall's direction in sixteenths of a turn, or 16 for
+// things seen from all round (roofs, signs, bridges). Balconies stand out, hence the 3 m.
+const sideOf=(m,i)=>Math.round(Math.atan2(m[i*12+6],m[i*12+8])/(Math.PI/8)+16)%16;
+const inFront=(planes,x,z)=>planes.some(p=>p[0]*x+p[1]*z-p[2]>-3);
 function build(root,kit,sink){const buckets=new Map(),bridges=connectMallBridges(sink);
  for(let i=0;i<sink.n;i++){const name=sink.mods[sink.mod[i]],parts=kit.parts.get(name);if(!parts||name==='FB'&&sink.records.length>1&&!bridges.has(i))continue;
   for(let k=0;k<parts.length;k++){const key=sink.mod[i]*16+k;let b=buckets.get(key);if(!b)buckets.set(key,b={part:parts[k],list:[]});b.list.push(i);}}
  root.userData.mallBridges=[...bridges].map(([i,length])=>({x:sink.m[i*12+9],z:sink.m[i*12+11],y:sink.m[i*12+10],length}));
- const recs=sink.records.map(r=>({...r,near:true,buckets:new Set()})),meshes=[],M=new T.Matrix4(),E=M.elements;let instances=0,tris=0;
- for(const b of buckets.values()){const n=b.list.length,batch=PART_BATCH[b.part.mat],src=b.part.geometry,g=new T.BufferGeometry();
+ const wall=sink.mods.map(name=>{const f=name.replace(/\d+$/,'');return !!FAMILIES[f]&&!/^(RT|VT|CT|OT|IT|LT|MT|PE|DP)$/.test(f);})/* a parapet shows its back over the roof */,side=i=>wall[sink.mod[i]]?sideOf(sink.m,i):16;
+ const recs=sink.records.map(r=>({...r,near:true,sides:0x1ffff,planes:Array.from({length:16},()=>[]),buckets:new Set()})),meshes=[],M=new T.Matrix4(),E=M.elements;let instances=0,tris=0;
+ for(let i=0;i<sink.n;i++){const k=side(i),r=recs[sink.rec[i]];if(k>15||!r)continue;
+  const o=i*12,l=Math.hypot(sink.m[o+6],sink.m[o+8])||1,x=sink.m[o+6]/l,z=sink.m[o+8]/l,at=x*sink.m[o+9]+z*sink.m[o+11];
+  if(!r.planes[k].some(p=>Math.abs(p[0]-x)+Math.abs(p[1]-z)<.01&&Math.abs(p[2]-at)<.5))r.planes[k].push([x,z,at]);}
+ for(const b of buckets.values()){b.list.sort((i,j)=>sink.rec[i]-sink.rec[j]||side(i)-side(j)||i-j);const n=b.list.length,batch=PART_BATCH[b.part.mat],src=b.part.geometry,g=new T.BufferGeometry();
   for(const [k,a] of Object.entries(src.attributes))g.setAttribute(k,new T.BufferAttribute(a.array,a.itemSize));g.setIndex(new T.BufferAttribute(src.index.array,1));g.boundingSphere=src.boundingSphere;
   const mat=new Float32Array(n*16),tint=new Float32Array(n*4),ranges=[];
   b.list.forEach((i,j)=>{const m=sink.m,o=i*12;E[0]=m[o];E[1]=m[o+1];E[2]=m[o+2];E[3]=0;E[4]=m[o+3];E[5]=m[o+4];E[6]=m[o+5];E[7]=0;E[8]=m[o+6];E[9]=m[o+7];E[10]=m[o+8];E[11]=0;E[12]=m[o+9];E[13]=m[o+10];E[14]=m[o+11];E[15]=1;mat.set(E,j*16);
    const st=sink.styles[sink.sty[i]],c=b.part.mat==='detail'?[1,1,1]:st[b.part.mat]??[1,1,1];tint.set(paint(c),j*4);tint[j*4+3]=batch==='paint'?st.finish:batch==='glass'?sink.lit[i]:batch==='glow'?st.glowLevel:0;
-   const r=sink.rec[i],last=ranges.at(-1);if(last&&last[0]===r)last[2]++;else{ranges.push([r,j,1]);recs[r]?.buckets.add(meshes.length);}});
+   const r=sink.rec[i],k=side(i),last=ranges.at(-1);if(last&&last[0]===r&&last[3]===k)last[2]++;else{ranges.push([r,j,1,k]);recs[r]?.buckets.add(meshes.length);}});
   const mesh=new T.InstancedMesh(g,MATS[batch],n);mesh.instanceMatrix.array.set(mat);g.setAttribute('iTint',new T.InstancedBufferAttribute(tint.slice(),4));
-  mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=true;mesh.userData={shared:true,master:{mat,tint},ranges,full:true};mesh.name='hk-modern-detail '+sink.mods[sink.mod[b.list[0]]]+'·'+b.part.mat;// collision.js skips instanced detail: the merged shells are the solid walls
+  mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=true;mesh.userData={shared:true,master:{mat,tint},ranges,slots:b.list};mesh.name='hk-modern-detail '+sink.mods[sink.mod[b.list[0]]]+'·'+b.part.mat;// collision.js skips instanced detail: the merged shells are the solid walls
   root.add(mesh);meshes.push(mesh);instances+=n;tris+=n*src.index.count/3;}
+ // Keep only the pieces `wanted(i)` says can be seen (unseen.js). Returns the triangles dropped.
+ root.userData.pieces=sink.n;root.userData.recordOf=sink.rec.slice(0,sink.n);
+ root.userData.keep=wanted=>{let gone=0;for(const mesh of meshes){
+  const {master,ranges,slots}=mesh.userData,left=[],kept=[];for(const [r,start,count,k] of ranges){const from=kept.length;for(let j=start;j<start+count;j++)if(wanted(slots[j]))kept.push(j);if(kept.length>from)left.push([r,from,kept.length-from,k]);}
+  if(kept.length===slots.length)continue;gone+=(slots.length-kept.length)*mesh.geometry.index.count/3;
+  const mat=new Float32Array(kept.length*16),tint=new Float32Array(kept.length*4);kept.forEach((j,k)=>{mat.set(master.mat.subarray(j*16,j*16+16),k*16);tint.set(master.tint.subarray(j*4,j*4+4),k*4);});
+  Object.assign(mesh.userData,{master:{mat,tint},ranges:left,slots:kept.map(j=>slots[j])});
+  mesh.dispose();mesh.instanceMatrix=new T.InstancedBufferAttribute(mat.slice(),16);mesh.geometry.setAttribute('iTint',new T.InstancedBufferAttribute(tint.slice(),4));mesh.count=kept.length;mesh.visible=!!kept.length;
+ }last.p.set(1e9,0,0);return Math.round(gone);};
  const shellBuckets=new Map();
  for(const sh of sink.shells){const p0=sh.P[0],k=(Math.floor((p0?.x||0)/320))+','+(Math.floor((p0?.z||0)/320));let list=shellBuckets.get(k);if(!list)shellBuckets.set(k,list=[]);list.push(sh);}
  const shellMeshes=[];
@@ -227,10 +244,11 @@ function build(root,kit,sink){const buckets=new Map(),bridges=connectMallBridges
  const update=(camera,force=false)=>{const p=camera.getWorldPosition(_camP),q=camera.getWorldQuaternion(_camQ);
   if(!force&&p.distanceTo(last.p)<6&&Math.abs(q.dot(last.q))>.9995&&camera.fov===last.fov)return;last.p.copy(p);last.q.copy(q);last.fov=camera.fov;
   camera.updateMatrixWorld();PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);F.setFromProjectionMatrix(PM);
-  const {near:N,hysteresis:H}=root.userData.lod,rw=root.matrixWorld;if(N<1e4)FADE.value.set(Math.max(0,N-3),N);// a short band: a long one speckles whole facades beside the line, and the far facade looks the same
-  for(const r of recs){S.center.set(r.x,r.y,r.z).applyMatrix4(rw);S.radius=r.r;const d=S.center.distanceTo(p)-r.r,want=d<(r.near?N+H:N)&&(S.radius+=r.near?25:15,F.intersectsSphere(S));/* margin: no detail toggling at the screen edge from a stale frustum */if(want!==r.near){r.near=want;for(const b of r.buckets)dirty.add(b);}}
+  const {near:N,hysteresis:H}=root.userData.lod,rw=root.matrixWorld;
+  for(const r of recs){S.center.set(r.x,r.y,r.z).applyMatrix4(rw);S.radius=r.r;const d=S.center.distanceTo(p)-r.r,want=!r.off/* behind something: unseen.js */&&d<(r.near?N+H:N)&&(S.radius+=r.near?25:15,F.intersectsSphere(S));/* margin: no detail toggling at the screen edge from a stale frustum */if(want!==r.near){r.near=want;for(const b of r.buckets)dirty.add(b);}
+   if(want){let sides=65536;for(let k=0;k<16;k++)if(inFront(r.planes[k],p.x-rw.elements[12],p.z-rw.elements[14]))sides|=1<<k;if(sides!==r.sides){r.sides=sides;for(const b of r.buckets)dirty.add(b);}}}
   for(const bi of dirty){const mesh=meshes[bi],{master,ranges}=mesh.userData,A=mesh.instanceMatrix,Ti=mesh.geometry.attributes.iTint;let c=0;
-   for(const [r,start,count] of ranges){if(!recs[r]?.near)continue;A.array.set(master.mat.subarray(start*16,(start+count)*16),c*16);Ti.array.set(master.tint.subarray(start*4,(start+count)*4),c*4);c+=count;}
+   for(const [r,start,count,k] of ranges){if(!recs[r]?.near||!(recs[r].sides>>k&1))continue;A.array.set(master.mat.subarray(start*16,(start+count)*16),c*16);Ti.array.set(master.tint.subarray(start*4,(start+count)*4),c*4);c+=count;}
    mesh.count=c;mesh.visible=c>0;A.clearUpdateRanges();A.addUpdateRange(0,c*16);A.needsUpdate=true;Ti.clearUpdateRanges();Ti.addUpdateRange(0,c*4);Ti.needsUpdate=true;}
   dirty.clear();};
  let lastRenderFrame=-1;

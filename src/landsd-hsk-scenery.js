@@ -1,6 +1,6 @@
 import {fromHK} from './alignment.js';
 import {circleIntersects} from './lots/geometry.js';
-import {buildLandsDDistrict,groundLandsDNeighbourhood,removeLandsDFeatures} from './landsd-districts.js';
+import {buildLandsDDistrict,settleLand,groundLandsDNeighbourhood,removeLandsDFeatures} from './landsd-districts.js';
 import {freezeStatic} from './scene-freeze.js';
 import sourceIds from './landsd-hsk-villages.json' with {type:'json'};
 
@@ -68,15 +68,17 @@ export function buildWestRoute10Terrain(source,anisotropy,{load,register}={}){
   return Math.hypot(Math.max(min.x-x,0,x-max.x),Math.max(min.z-z,0,z-max.z));
  }
  let active=0,lastUpdate=-Infinity;
- function detail(tile){
+ // Three thousandths of a second a frame while the game runs; straight through while a loading screen is up.
+ const settle=async(steps,atOnce)=>{for(;;){if(!atOnce)await new Promise(requestAnimationFrame);const until=performance.now()+3;do if(steps.next().done)return;while(atOnce||performance.now()<until);}};
+ function detail(tile,atOnce=false){
   if(!load||tile.sample)return;
   if(tile.pending)return tile.pending;
   if(performance.now()<tile.retryAt)return;
   active++;
-  tile.pending=load('western-terrain/'+tile.sheet.toLowerCase()+'.glb').then(({scene:detailRoot})=>{
+  tile.pending=load('western-terrain/'+tile.sheet.toLowerCase()+'.glb').then(async({scene:detailRoot})=>{
+   await settle(settleLand(detailRoot,terrainGrades),atOnce);
    const full=buildLandsDDistrict(detailRoot,[],anisotropy,tile.sheet+' · LandsD terrain detail');
    if(!detailRoot.children.some(mesh=>mesh.userData.sheet===tile.sheet))throw Error('Wrong terrain for '+tile.sheet);
-   for(const grade of terrainGrades)full.gradeLand(grade);
    tile.gradeLand=full.gradeLand;
    source.add(detailRoot);
    freezeStatic(detailRoot);
@@ -103,7 +105,7 @@ export function buildWestRoute10Terrain(source,anisotropy,{load,register}={}){
    }
    return height??district.height(x,z);
   },
-  prepare(x,z){return Promise.all(tiles.filter(tile=>distance(tile,x,z)<100).map(detail));},
+  prepare(x,z){return Promise.all(tiles.filter(tile=>distance(tile,x,z)<100).map(tile=>detail(tile,true)));},
   update(x,z,now){
    if(now-lastUpdate<250||active>=2)return;
    lastUpdate=now;

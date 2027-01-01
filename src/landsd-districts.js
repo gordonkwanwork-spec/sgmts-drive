@@ -154,13 +154,32 @@ export function gradeLandsDMeshes(meshes,grade){
  }
 }
 
+// The same placing and grading for a tile that arrives during play, a few hundred points at a step: done at once it held up a phone for a
+// fifth of a second. Every grade looks at one point only, so all of them can be applied to it before going on to the next.
+export function* settleLand(source,grades){
+ source.updateMatrixWorld(true);
+ const at=new T.Vector3(),identity=new T.Matrix4();
+ for(const mesh of source.children.filter(mesh=>mesh.userData.category==='terrain')){
+  const p=mesh.geometry.attributes.position,m=mesh.matrixWorld,offset=new T.Vector3().setFromMatrixPosition(m),turned=!m.clone().setPosition(0,0,0).equals(identity);
+  if(turned)mesh.geometry.applyMatrix4(m);
+  for(let i=0;i<p.count;i++){
+   at.fromBufferAttribute(p,i);if(!turned)at.add(offset);
+   const y=grades.reduce((level,grade)=>{const next=grade(at.x,at.z,level);return Math.abs(level-next)>=1e-4?next:level;},at.y);
+   p.setXYZ(i,at.x,y,at.z);
+   if(i%200===199)yield;
+  }
+  p.needsUpdate=true;yield;
+  mesh.geometry.computeBoundingBox();yield;mesh.geometry.computeBoundingSphere();
+  mesh.userData.settled=true;yield;
+ }
+}
 export function buildLandsDDistrict(source,bounds,anisotropy,name){
  source.name=name;
  source.updateMatrixWorld(true);
  const meshes=source.children.filter(mesh=>mesh.userData.category==='terrain');
  const contains=(x,z,pad=0)=>bounds.some(box=>inTerrainBounds(box,x,z,pad));
  for(const mesh of meshes){
-  mesh.geometry.applyMatrix4(mesh.matrixWorld);
+  if(!mesh.userData.settled)mesh.geometry.applyMatrix4(mesh.matrixWorld);
   mesh.position.set(0,0,0);
   mesh.updateMatrix();
   mesh.matrixAutoUpdate=false;

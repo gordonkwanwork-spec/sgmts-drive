@@ -1,0 +1,20 @@
+// Work that used to hold up a drive: a hill tile settled in steps ends up exactly as one settled at once, and a figure's quick bounds hold all of it.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {settleLand,buildLandsDDistrict} from '../landsd-districts.js';
+import {quickFigureBounds} from '../view-schedule.js';
+const tile=()=>{const root=new T.Group(),g=new T.PlaneGeometry(600,600,40,40).rotateX(-Math.PI/2),p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,20*Math.sin(p.getX(i)*.02)+10*Math.cos(p.getZ(i)*.03));
+ const m=new T.Mesh(g,new T.MeshStandardMaterial({map:new T.Texture()}));m.userData.category='terrain';m.position.set(-900,3,-2100);root.add(m);return root;};
+const grades=[(x,z,y)=>Math.min(y,8+x*.001),(x,z,y)=>z<-2000?y-.5*Math.exp(-((x+900)**2)/9000):y];
+const once=tile(),whole=buildLandsDDistrict(once,[],1,'once');for(const g of grades)whole.gradeLand(g);
+const slow=tile(),steps=settleLand(slow,grades);let n=0;while(!steps.next().done)n++;buildLandsDDistrict(slow,[],1,'slow');
+const a=once.children[0].geometry,b=slow.children[0].geometry;assert(n>8,'settled in '+n+' steps');
+let far=0;for(let i=0;i<a.attributes.position.count;i++)for(const k of ['getX','getY','getZ'])far=Math.max(far,Math.abs(a.attributes.position[k](i)-b.attributes.position[k](i)));assert(far<1e-3,'tiles differ by '+far);
+assert(a.boundingSphere.center.distanceTo(b.boundingSphere.center)<1e-2&&slow.children[0].position.length()===0);
+const body=()=>{const g=new T.CapsuleGeometry(.3,1.2,12,48),c=g.attributes.position.count,bones=[new T.Bone(),new T.Bone()];bones[1].position.y=.5;bones[0].add(bones[1]);
+ g.setAttribute('skinIndex',new T.Uint16BufferAttribute(Array.from({length:c},(_,i)=>[g.attributes.position.getY(i)>.4?1:0,0,0,0]).flat(),4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(Array.from({length:c},()=>[1,0,0,0]).flat(),4));
+ const m=new T.SkinnedMesh(g,new T.MeshBasicMaterial());m.add(bones[0]);m.bind(new T.Skeleton(bones));bones[1].rotation.z=.9;m.updateMatrixWorld(true);return m;};
+quickFigureBounds();const m=body(),v=new T.Vector3();m.computeBoundingSphere();for(let i=0;i<m.geometry.attributes.position.count;i++)assert(m.boundingSphere.distanceToPoint(m.getVertexPosition(i,v))<=1e-6,'part of a figure is outside its bounds');
+assert(m.boundingSphere.radius<2);assert.doesNotMatch(readFileSync(new URL('../wet-trial.js',import.meta.url),'utf8'),/__wetlog/,'timing logs left in');
+console.log('Smooth drive: '+n+' steps to settle a tile, largest difference '+far.toExponential(1)+' m; quick bounds hold the whole figure');

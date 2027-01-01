@@ -1,5 +1,18 @@
 import * as T from 'three';
 
+// Before a figure is first drawn three.js measures every point of it through its bones: 40 ms on a phone when a few come into view together.
+// One point in eight and a margin of an eighth say as much about whether it is in the picture.
+export function quickFigureBounds(){
+ const at=new T.Vector3(),box=new T.Box3();
+ T.SkinnedMesh.prototype.computeBoundingSphere=function(){
+  const n=this.geometry.attributes.position.count,step=n>800?8:1;box.makeEmpty();
+  for(let i=0;i<n;i+=step)box.expandByPoint(this.getVertexPosition(i,at));
+  const sphere=this.boundingSphere??=new T.Sphere();box.getCenter(sphere.center);let r=0;
+  for(let i=0;i<n;i+=step)r=Math.max(r,sphere.center.distanceToSquared(this.getVertexPosition(i,at)));
+  sphere.radius=Math.sqrt(r)*(step>1?1.125:1);
+ };
+}
+
 // The three cab displays share one feed camera. Keep the moving and boarding
 // views live. With the brake set and doors closed, cycle at 8 Hz per display.
 // `rate`: at most so many pictures a second on the move (phones); 0 for one every frame.
@@ -73,28 +86,32 @@ export function cutUp(mesh,cell=240){
   part.boundingSphere=part.boundingBox.getBoundingSphere(new T.Sphere());
   const piece=new T.Mesh(part);Object.defineProperty(piece,'material',{get:()=>mesh.material});
   piece.name=mesh.name;piece.castShadow=mesh.castShadow;piece.receiveShadow=mesh.receiveShadow;piece.renderOrder=mesh.renderOrder;
-  piece.matrixAutoUpdate=false;piece.matrixWorld.copy(mesh.matrixWorld);pieces.push(piece);
+  piece.layers.mask=mesh.layers.mask;piece.matrixAutoUpdate=false;piece.matrixWorld.copy(mesh.matrixWorld);pieces.push(piece);
  }
  mesh.add(...pieces);mesh.layers.mask=UNSEEN;return pieces;
 }
 
 // Uses layers, so that it never argues with the code that shows and hides things for its own reasons.
-export function detailCull(scene){
- const things=[],box=new T.Box3(),size=new T.Vector3(),fixed=[];
+// `small`: phones also drop small things early and have big ones cut up. Everywhere, low buildings and flat land go only at `limit`, where the haze
+// has already taken them, whatever the load: a row of houses that turns up at 600 m is seen turning up. Towers and hills never go.
+// `sight` (unseen.js): what stands wholly behind something else from this stretch of line is not drawn either.
+export function detailCull(scene,small=true,sight=null){
+ const things=[],box=new T.Box3(),size=new T.Vector3(),fixed=[],stays=new Set();
  scene.traverse(mesh=>{if(mesh.isMesh&&!mesh.isSkinnedMesh&&!mesh.matrixAutoUpdate&&mesh.frustumCulled&&!mesh.children.length)fixed.push(mesh);});
- // Land is cut up too, so that only the part in view is drawn, but it never goes by distance: without it the sky shows through.
- const land=m=>m.userData.cityTerrain||/terrain/i.test(m.name);
- for(const mesh of fixed.flatMap(m=>{const parts=cutUp(m)||[m];return land(m)?[]:parts;})){
+ const lasting=m=>m.userData.cityTerrain||/terrain|building|house|lowrise|midrise|tower|podium/i.test(m.name+' '+(m.userData.category??''));
+ for(const mesh of small?fixed.flatMap(m=>{const parts=cutUp(m)||[m];if(lasting(m))for(const p of parts)stays.add(p);return parts;}):fixed){
   const own=mesh.isInstancedMesh?mesh:mesh.geometry;
   if(!own.boundingBox)own.computeBoundingBox();
   if(own.boundingBox.isEmpty())continue;
   box.copy(own.boundingBox).applyMatrix4(mesh.matrixWorld).getSize(size);
-  const sphere=box.getBoundingSphere(new T.Sphere()),reach=detailReach(size.y,sphere.radius);
-  if(reach<Infinity)things.push({mesh,sphere,reach,mask:mesh.layers.mask});
+  const sphere=box.getBoundingSphere(new T.Sphere()),reach=!small||stays.has(mesh)||lasting(mesh)?Infinity:detailReach(size.y,sphere.radius);
+  if(size.y<=40||sight)things.push({mesh,sphere,reach,tall:size.y>40,mask:mesh.layers.mask,box:box.clone(),off:false});
  }
+ sight?.adopt(things);
  let turn=0;
- return (eye,scale=1)=>{// a tenth of them each frame
-  for(let i=turn++%10;i<things.length;i+=10){const {mesh,sphere,reach,mask}=things[i];mesh.layers.mask=sphere.distanceToPoint(eye)<reach*scale?mask:UNSEEN;}
+ return (eye,scale=1,limit=1900)=>{// a tenth of them each frame
+  const all=sight?.update(eye);sight?.move(eye,all,limit);
+  for(let i=all?0:turn++%10;i<things.length;i+=all?1:10){const {mesh,sphere,reach,mask,tall,off}=things[i];mesh.layers.mask=!off&&(tall||sphere.distanceToPoint(eye)<Math.min(reach*scale,limit))?mask:UNSEEN;}
  };
 }
 

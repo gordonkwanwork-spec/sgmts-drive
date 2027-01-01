@@ -7,7 +7,6 @@
 import * as T from 'three';
 import {FX_RELIEF} from './look-trial.js';
 import {setSplatsVisibleForFeed} from './splat-lite.js';
-import {UNSEEN} from './view-schedule.js';
 
 export const WET_EFFECTS=[['wet','Wet road and puddles'],['water','River water'],['grain','Asphalt and paving grain']];
 export const WET_FROM=800,WET_TO=1310,WET_CENTRE=1070;// metres along the line; the river is crossed at about 1,200
@@ -163,29 +162,44 @@ export function patchRiver(material,half){
 }
 
 // ---- The street pictures ----
+// What they show: a wet road mirrors what stands above it, and a picture this small has no room for detail. So buildings, trees, stations and sky,
+// marked once while loading with a layer of their own; the kerbs, railings, plants, people and trams of the full view were 1 to 2 million triangles.
+const STREET=29,LOW=/detail|kerb|joint|railing|hedge|shrub|vegetation-|vegetation_|planter|edging|gully|lens|sign|wire|post|lawn|marking|guid|street network|paving|surface|terrain|hydrant|bollard|cycleway|edge line|dashes|^rail|MTR/i;
+export function markStreet(scene){
+ const box=new T.Box3(),spots=WET.uStreetAt.value,near=spots.map(p=>new T.Vector3(p.x,p.z,p.y));let n=0;
+ scene.updateMatrixWorld();
+ scene.traverse(m=>{
+  if(m.isLight){m.layers.enable(STREET);return;}// all of them: another number of lights is another set of shaders
+  if(!m.isMesh||m.isSkinnedMesh)return;
+  if(/^leaf-tree/.test(m.name)||m.material?.isShaderMaterial&&/^(Box|Sphere)Geometry$/.test(m.geometry.type)){m.layers.enable(STREET);return;}// trees come and go by distance; sky, clouds, stars
+  if(!m.frustumCulled||m.matrixAutoUpdate||LOW.test(m.name))return;
+  const own=m.isInstancedMesh?m:m.geometry;if(!own.boundingBox)own.computeBoundingBox();if(own.boundingBox.isEmpty())return;
+  box.copy(own.boundingBox).applyMatrix4(m.matrixWorld);
+  if(near.some(p=>box.max.y>p.y+2.5&&box.distanceToPoint(p)<240)&&box.max.y-box.min.y>2.5){m.layers.enable(STREET);n++;}
+ });
+ return n;
+}
 const probe={target:null,camera:null,stale:true,queue:[],direct:null,wait:0},AIM=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]].map(v=>new T.Vector3(...v)),UPS=[0,1,2,3].map(()=>new T.Vector3(0,1,0)).concat(new T.Vector3(0,0,-1));
 export function placeWetTrial(sample){const c=sample(WET_CENTRE);WET.uWetAt.value.x=c.x;WET.uWetAt.value.y=c.z;for(let i=0;i<PROBES;i++){const p=sample(WET_FROM+i*STEP);WET.uStreetAt.value[i].set(p.x,p.z,p.y+1.4,0);}}
 // Which two points lie either side of s metres along the line.
 export const streetPair=s=>{const x=Math.max(0,Math.min(PROBES-1,(s-WET_FROM)/STEP)),i=Math.min(PROBES-1,Math.floor(x));return [i,Math.min(PROBES-1,i+1)];};
-function takeFace(renderer,scene,hidden,direct){
- if(!probe.target){probe.target=new T.WebGLRenderTarget(FACE*5,FACE*PROBES,{generateMipmaps:false});probe.camera=new T.PerspectiveCamera(90,1,.6,280);probe.camera.userData.isFeed=true;}
+function takeFace(renderer,scene,direct){
+ if(!probe.target){probe.target=new T.WebGLRenderTarget(FACE*5,FACE*PROBES,{generateMipmaps:false});probe.camera=new T.PerspectiveCamera(90,1,.6,280);probe.camera.userData.isFeed=true;probe.camera.layers.set(STREET);}
  const {target,camera}=probe;
  // Drawn the way the main view is, or every material would be compiled a second time (see matchFeeds in experience.js).
  if(probe.direct!==direct){probe.direct=direct;target.dispose();target.isXRRenderTarget=direct;target.texture.colorSpace=direct?T.SRGBColorSpace:T.NoColorSpace;target.texture.internalFormat=direct?'RGBA8':null;target.texture.type=direct?T.UnsignedByteType:T.HalfFloatType;for(const a of WET.uStreetAt.value)a.w=0;}
- const {row,face}=probe.queue.shift(),at=WET.uStreetAt.value[row],was=renderer.getRenderTarget(),need=renderer.shadowMap.needsUpdate,put=[],on=WET.uWetOn.value.x;
+ const {row,face}=probe.queue.shift(),at=WET.uStreetAt.value[row],was=renderer.getRenderTarget(),need=renderer.shadowMap.needsUpdate,on=WET.uWetOn.value.x;
  camera.position.set(at.x,at.z,at.y);camera.up.copy(UPS[face]);camera.lookAt(camera.position.clone().add(AIM[face]));camera.updateMatrixWorld();
  target.viewport.set(face*FACE,row*FACE,FACE,FACE);target.scissor.copy(target.viewport);target.scissorTest=true;
- // Only what is drawn: hide a tram whole and its lamps go too, and one light fewer means every material is built again.
- for(const o of hidden)o.traverse(m=>{if(m.isMesh||m.isLine||m.isPoints){put.push(m,m.layers.mask);m.layers.mask=UNSEEN;}});
  WET.uStreet.value=null;WET.uWetOn.value.x=0;renderer.shadowMap.needsUpdate=false;setSplatsVisibleForFeed(true);
  try{renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);}
- finally{renderer.setRenderTarget(was);setSplatsVisibleForFeed(false);renderer.shadowMap.needsUpdate=need;for(let i=0;i<put.length;i+=2)put[i].layers.mask=put[i+1];WET.uWetOn.value.x=on;}
+ finally{renderer.setRenderTarget(was);setSplatsVisibleForFeed(false);renderer.shadowMap.needsUpdate=need;WET.uWetOn.value.x=on;}
  WET.uStreet.value=target.texture;WET.uStreetRaw.value=direct?1:0;if(face===4)at.w=1;
 }
 const _d=new T.Vector3(),_o=new T.Vector3(),HUE={lamp:new T.Color(1,.83,.56),tail:new T.Color(1,.04,.02),head:new T.Color(.9,.95,1)};
 let turn=0;
 // Every frame, before the picture is drawn. lamps: {x,y,z}; signals: {group,bulbs}; sections: the tram's three cars.
-export function updateWet({renderer,scene,camera,s,time,lamps,signals,sections,hidden,direct}){
+export function updateWet({renderer,scene,camera,s,time,lamps,signals,sections,direct}){
  WET.uWetTime.value=time;const on=WET.uWetOn.value,near=s>WET_FROM-120&&s<WET_TO+120;
  sections.forEach((g,i)=>{_o.set(0,0,1).applyQuaternion(g.quaternion);WET.uTram.value[i].set(g.position.x,g.position.z,_o.x,_o.z);WET.uTramY.value.setComponent(i,g.position.y);});
  if(turn++%6===0){// the lamps nearest to a point ahead of the eye
@@ -202,5 +216,5 @@ export function updateWet({renderer,scene,camera,s,time,lamps,signals,sections,h
  const pair=streetPair(s+16);WET.uStreetPair.value.set(...pair);
  // One side of one point every sixth frame, the points about to be used first: a few seconds ahead of the tram.
  if(!probe.queue.length)for(const row of [...pair,...streetPair(s+16+STEP)])if(!WET.uStreetAt.value[row].w){for(let face=0;face<5;face++)probe.queue.push({row,face});break;}
- if(probe.queue.length&&probe.wait--<=0){probe.wait=5;takeFace(renderer,scene,hidden(),direct);}
+ if(probe.queue.length&&probe.wait--<=0){probe.wait=5;takeFace(renderer,scene,direct);}
 }
