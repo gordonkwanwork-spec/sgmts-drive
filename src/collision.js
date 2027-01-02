@@ -1,5 +1,4 @@
 import * as T from 'three';
-import {LITE} from './lite.js';
 import {computeBoundsTree,acceleratedRaycast} from 'three-mesh-bvh';
 
 // Real-geometry collision for the walking driver and third-person cameras: BVH raycasts against solid meshes.
@@ -61,6 +60,15 @@ export function nearby(centre,radius,ignore=[]){
  return list;
 }
 
+// A mesh is searched through a tree, and building one takes up to a few hundredths of a second: met unprepared, each is a hitch on the move. Builds
+// those round `centre` before the camera or a walker gets there, the smallest first: one a call, or all of them behind a loading screen.
+export function prepareNear(centre,radius,all=false){
+ const todo=new Set();
+ for(let i=Math.floor((centre.x-radius)/CELL);i<=Math.floor((centre.x+radius)/CELL);i++)for(let j=Math.floor((centre.z-radius)/CELL);j<=Math.floor((centre.z+radius)/CELL);j++)for(const m of grid.get(key(i,j))||[])if(!m.geometry.boundsTree&&m.userData.sphere.distanceToPoint(centre)<radius)todo.add(m.geometry);
+ const size=g=>(g.index??g.attributes.position).count,list=[...todo].sort((a,b)=>size(a)-size(b));
+ for(const g of all?list:list.slice(0,1))g.computeBoundsTree();return list.length;
+}
+
 // A fence or a row of lamps is one mesh of up to 1,200 copies, and three tests every copy: half the frame on a phone, for the chase camera alone.
 // Only the copies whose sphere the ray passes through are worth it. The answer is the same.
 const copy=new T.Mesh(),copies=new WeakMap();
@@ -112,12 +120,12 @@ export function wallSlide(p,dx,dz){
 
 // Third-person camera: never behind a wall. `ahead` is where a vehicle will be in a moment: the camera starts easing in for what is in the way there,
 // instead of snapping when it arrives (under the viaduct after A1 it dropped 2.6 m in one frame, which felt like a bump). Eases back out.
-let reach=Infinity,pull=0,here=0,later=0,looked=false;
+let reach=Infinity,pull=0,here=0,later=0,looked=0;
 export function clearView(focus,camera,ignore,dt,ahead=null){
  const offset=camera.clone().sub(focus),len=offset.length();if(len<.01)return camera;
  const dir=offset.divideScalar(len),free=from=>{const hit=castSolid(from,dir,len+.35,ignore);return hit?Math.max(.5,hit.distance-.35):len;};
- // Lite: one of the two looks each frame, the other from the frame before.
- const both=!LITE||!ahead||!Number.isFinite(reach);looked=!looked;if(both||looked)here=free(focus);if(ahead&&(both||!looked))later=free(focus.clone().add(ahead));
+ // One look every second frame, in turns; the spring hides the wait.
+ const both=!ahead||!Number.isFinite(reach)||dt>.03;looked=(looked+1)%4;if(both||looked===0)here=free(focus);if(ahead&&(both||looked===2))later=free(focus.clone().add(ahead));
  const allowed=Math.min(len,here),goal=ahead?Math.min(allowed,later):allowed;
  if(!Number.isFinite(reach)){reach=goal;pull=0;}
  // A spring without overshoot: starts and stops gently.

@@ -1,6 +1,7 @@
 import {routeDistance,trimSurvey} from './street/drive-visibility.js';
-import {LITE,MIRROR,mirrorView,recordShapes,lighterShapes,setLite,simplerLight,restHidden,halvePictures,nearCopies,createPace,liteReach} from './lite.js';
-import {UNSEEN,cabSchedule,detailCull,quickFigureBounds,renderViews} from './view-schedule.js';
+import {joinStill,standIn} from './join.js';
+import {fullReach,LITE,MIRROR,mirrorView,recordShapes,lighterShapes,setLite,simplerLight,restHidden,halvePictures,nearCopies,createPace,liteReach} from './lite.js';
+import {UNSEEN,cutUp,cabSchedule,detailCull,quickFigureBounds,renderViews} from './view-schedule.js';
 import {createRain,lightWindows,roadReflections} from './street/weather-effects.js';
 import {promenadePose,riverFrames} from './a2-river.js';
 import {freezeStatic,skipWhenHidden} from './scene-freeze.js';
@@ -101,8 +102,11 @@ import {PARKED_BAYS,DEPOT_Y} from './depot.js';
 import {energyFlow,boxesOverlap,SCENARIOS,raining,dark} from './simulation.js';
 import * as audio from './audio.js';
 import './experience.css';
+import './drive-hud.css';
+import {followLanguage,language,nameStations,onLanguage,say,setLanguage} from './language.js';
+import {ACTION_ROW,ICONS,PICK,SPEEDO,boardShown,createLineMap,createSpeedo,hudActions,linePlace,roundButton} from './drive-hud.js';
 import {groundAt,walkStep,passengerLine,followWalking,JUMP_SPEED,GRAVITY,setExtensionGround} from './onfoot.js';
-import {addSolidRoot,collectSolids,wallSlide,clearView,resetView} from './collision.js';
+import {addSolidRoot,collectSolids,wallSlide,clearView,prepareNear,resetView} from './collision.js';
 import {mergeByMaterial} from './batching.js';
 import {RIDE_SEATS,DOORWAYS,PITCH,FLOOR_Y,STAND_EYE,SIT_EYE,seatZ,sectionOf,nearestSeat,aisleStep,rideCues,arrivalRows} from './passenger.js';
 import {addArrivalScreens,drawArrivalBoard} from './arrival-screens.js';
@@ -151,9 +155,12 @@ const speedAhead=(s,dir=1)=>{let v=Infinity;if(phase2)for(let d=0;d<=60;d+=6)v=M
 let extensionWorld,extensionStations,westernTerrain,corridorWeather;
 const $=s=>document.querySelector(s),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=(a,b,t)=>a+(b-a)*clamp(t,0,1);
 const point=(s,lat=0)=>{let p=sample(s);return new T.Vector3(p.x+p.lx*lat,p.y,p.z+p.lz*lat);};
-const state={screen:'loading',mode:'service',avatar:'drive',tinYingDistance:null,condition:'morning',headway:300,s:stationStopTarget(STOPS[0]),v:0,lat:5.4,steer:0,yaw:0,park:true,door:0,doorTarget:0,doorSide:1,ramp:0,rampTarget:0,index:0,phase:'approach',dwell:0,pax:0,score:0,energy:0,regen:0,battery:92,time:0,cruise:false,guide:true,cam:0,muted:false,indicator:0,accel:0,travel:0,served:[],skipped:[],missed:[],incidents:0,penalties:0,crashed:false,hold:0,priority:false,loopS:0,loopDone:false,requestAck:false,requestRequired:false,freeX:0,freeY:0,freeZ:0,freeS:0,freeSpeed:0,freeHeading:0,frameTimes:[],frames:0};
+const state={screen:'loading',mode:'service',avatar:'drive',tinYingDistance:null,condition:'morning',headway:300,s:stationStopTarget(STOPS[0]),v:0,lat:5.4,steer:0,yaw:0,park:true,door:0,doorTarget:0,doorSide:1,ramp:0,rampTarget:0,index:0,phase:'approach',dwell:0,pax:0,score:0,energy:0,regen:0,battery:92,time:0,cruise:false,dial:false,guide:true,cam:0,muted:false,indicator:0,accel:0,travel:0,served:[],skipped:[],missed:[],incidents:0,penalties:0,crashed:false,hold:0,priority:false,loopS:0,loopDone:false,requestAck:false,requestRequired:false,freeX:0,freeY:0,freeZ:0,freeS:0,freeSpeed:0,freeHeading:0,frameTimes:[],frames:0};
 const mobile=matchMedia('(pointer:coarse)').matches;document.documentElement.classList.toggle('mobile',mobile);document.documentElement.classList.toggle('lite',LITE);
-quickFigureBounds();if(LITE)simplerLight();
+quickFigureBounds();simplerLight(undefined,!LITE);
+const HELP=['full','speed','off'],HELP_LABEL={full:'Cruise: full',speed:'Cruise: steering only',off:'Cruise: off'};
+let helpSeg=null,help=HELP.includes(readSetting('sgmts-cruise'))?readSetting('sgmts-cruise'):'full';
+state.guide=help!=='off';
 const keys=new Set(), errors=[];let ready=false,arrivalBoards=[],boardClock=-1,riders=null,riderSeats=new Set(),vehicle,ai=[],depotVehicles=[],stations=[],signalObjects=[],traffic=[],walkerObjects=[],plazaPeople=[],sitters=[],joggers=[],seats=[],crossers=[],cyclists=[],dogs=[],cityCatActors=[],plazaCats=[],last=performance.now(),hudTick=0,elapsed=0,toastTime=0,cruiseTarget=0;
 const cats=()=>[...cityCatActors,...plazaCats];
 // Near plane per camera: 24-bit depth resolves about d²/(near·2²⁴), so the furthest usable near plane keeps kerbs, paint and
@@ -164,14 +171,15 @@ const logoBase=import.meta.env.BASE_URL+'branding/sgmts-drive-';
 const HOME_ICON=Object.fromEntries(Object.entries({play:'<path d="M7 5l12 7-12 7z" fill="currentColor" stroke="none"/>',sliders:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',pad:'<rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8 10v4M6 12h4M15.5 11h.01M18 13h.01"/>',music:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',back:'<path d="M15 5l-7 7 7 7"/>',expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'}).map(([k,d])=>[k,`<span class="mbtn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg></span>`]));
 document.body.innerHTML=`<svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none"><defs><filter id="logo-key-light" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 -4 0 0 0 3.85" result="r"/><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 -4 0 3.85" result="b"/><feComposite in="r" in2="b" operator="over"/><feComposite in2="SourceGraphic" operator="in"/></filter><filter id="logo-key-dark" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 4 0 0 0 -1.8" result="r"/><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 4 0 0 -1.92" result="g"/><feComposite in="r" in2="g" operator="over"/></filter></defs></svg><div id="viewport"></div><div id="load"></div>
 <div id="identity"><span class="brand-dot"></span><strong>SGMTS <span>DRIVE</span></strong><small>洪水橋 · 廈村</small></div>
-<button id="clean-view" aria-label="Hide interface" title="Hide interface" aria-pressed="false"><b>◐</b><small>Hide</small></button><div id="top-actions"><label class="operation-control">Headway <select id="headway" aria-label="SGMTS departure headway"><option value="300" selected>5 min · 6 running</option><option value="210">3.5 min · 17 running · pairs</option></select></label><button id="night">Scene: Night</button><button id="sound">Sound on</button><button id="camera">C · Camera</button><button id="pause">Ⅱ Pause</button></div>
-<video id="film" src="${import.meta.env.BASE_URL}film/menu.mp4" poster="${import.meta.env.BASE_URL}film/menu.jpg" muted loop autoplay playsinline aria-hidden="true"></video><section id="menu" class="sheet hidden" data-stage="title"><div id="title-screen" class="home"><div class="hm-bar hm-top"><span class="hm-legal">本作為虛構模擬 · 車輛與營運資料僅供遊戲<i></i>Fictional simulation <i></i>鍵盤 · 觸控 皆可遊玩<i></i>3D 地圖數據 Map data © 地政總署 Lands Department, HKSAR</span><div class="hm-tools"><button type="button" class="hm-tool" id="hm-music">${HOME_ICON.music}<span>音樂 Music</span></button><button type="button" class="hm-tool" id="hm-fullscreen">${HOME_ICON.expand}<span>全螢幕 Full screen</span></button></div></div>
+<div id="top-actions"><label class="operation-control">Headway <select id="headway" aria-label="SGMTS departure headway"><option value="300" selected>5 min · 6 running</option><option value="210">3.5 min · 17 running · pairs</option></select></label><button id="night">日 / 夜 Day · Night</button></div>
+<video id="film" src="${import.meta.env.BASE_URL}film/menu.mp4" poster="${import.meta.env.BASE_URL}film/menu.jpg" muted loop autoplay playsinline aria-hidden="true"></video><section id="menu" class="sheet hidden" data-stage="title"><div id="title-screen" class="home"><div class="hm-bar hm-top"><span class="hm-legal"><span>Fictional simulation</span><i></i><span>Map data © Lands Department, HKSAR</span></span><div class="hm-tools"><button type="button" class="hm-tool" id="hm-music">${HOME_ICON.music}<span>音樂 Music</span></button><button type="button" class="hm-tool" id="hm-fullscreen">${HOME_ICON.expand}<span>全螢幕 Full screen</span></button></div></div>
 <div class="hm-left"><img class="hm-logo" src="${logoBase}dark.webp" alt="SGMTS Drive · Hung Shui Kiu · Ha Tsuen"><nav class="hm-menu" aria-label="Main menu"><button type="button" class="mbtn focus" data-go="begin">${HOME_ICON.play}<span class="mbtn-label"><b>開始行程</b><small>START JOURNEY</small></span></button><button type="button" class="mbtn" data-go="settings">${HOME_ICON.gear}<span class="mbtn-label"><b>設定</b><small>SETTINGS</small></span></button><button type="button" class="mbtn" data-go="controls">${HOME_ICON.pad}<span class="mbtn-label"><b>操作說明</b><small>CONTROLS</small></span></button></nav></div>
-<div class="hm-bar hm-bot"><span class="hm-tag">小提示 TIP</span><span class="hm-tip" id="hm-tip"></span><div class="hm-loc"><i></i><b>泥圍 <span>·</span> Nai Wai</b><small>HUNG SHUI KIU · NEW TERRITORIES</small></div></div></div>
-<div id="choose-screen"><div class="emblem emblem-small"><img class="brand-logo" src="${logoBase}light.webp" alt=""></div><div class="panel"><h2>Time of day <small>時段</small></h2><div class="option-row" data-for="condition"><button type="button" data-value="morning" data-hotkey="1"><i>☀</i><b>Morning</b><small>早晨班次</small></button><button type="button" data-value="sunset" data-hotkey="2"><i>◐</i><b>Golden hour</b><small>黃昏班次</small></button><button type="button" data-value="rain" data-hotkey="3"><i>☂</i><b>Rain</b><small>雨天繁忙時段</small></button><button type="button" data-value="night" data-hotkey="4"><i>☾</i><b>Night</b><small>夜間班次</small></button><button type="button" data-value="nightrain" data-hotkey="5"><i>☔︎</i><b>Rainy night</b><small>雨夜班次</small></button></div><h2>Play type <small>模式</small></h2><div class="option-row two" data-for="mode"><button type="button" data-value="service" data-hotkey="S"><i>▶</i><b>Drive</b><small>駕駛</small></button><button type="button" data-value="passenger" data-hotkey="P"><i>◉</i><b>Passenger</b><small>乘客模式</small></button><button type="button" data-value="free" data-hotkey="F"><i>✦</i><b>Free roam</b><small>自由探索</small></button></div><section id="spawn-picker" hidden><label for="spawn-location">Start at <small>出發地點</small></label><select id="spawn-location">${freeStarts.map(p=>`<option value="${p.id}">${p.name} · ${p.zh}</option>`).join('')}</select></section><fieldset class="music-picker"><legend>Music <small>音樂</small></legend><label for="menu-track">Menu music <small>選單音樂</small></label><select id="menu-track"></select><label for="game-track">Gameplay music <small>遊戲音樂</small></label><select id="game-track"></select><small>Automatic follows the scene. Your choices are saved.</small><output id="music-playing" aria-live="polite"></output></fieldset><div class="launch"><button id="menu-music" type="button">♫ Play menu music</button><button id="begin" class="primary">Begin <span>開始駕駛 ↗</span></button></div><select id="condition" hidden><option value="morning">Morning</option><option value="sunset">Golden hour</option><option value="rain">Rainy rush hour</option><option value="night">Night</option><option value="nightrain">Rainy night</option></select><select id="mode" hidden><option value="service">Drive</option><option value="passenger">Passenger</option><option value="free">Free roam</option></select></div></div></section>
-<div id="hud" class="hidden"><div id="next-panel"><small id="service-label">LINE 01 · NORTHBOUND</small><div id="stop-banner" hidden></div><h2 id="next">泥圍 · Nai Wai</h2><div id="next-distance"></div><div id="signal-status"></div><div id="board" hidden><div class="clock"><b id="clock-now">08:15:00</b><span id="clock-due"></span></div><div class="cells"><div class="cell" id="time-cell"><small id="time-label">尚餘 TIME LEFT</small><b id="time-left">—</b></div><div class="cell" id="mark-cell"><small id="mark-label">停車位置 STOP MARK</small><b id="stop-mark">—</b></div></div><div id="precision" hidden><div class="track"><i></i></div><span id="precision-label"></span></div><div class="load"><span>乘客 On board <b id="onboard">0</b></span><span id="profit" hidden></span></div></div></div><div id="score-panel"><small>SERVICE SCORE</small><b id="score">0000</b><span id="pax"></span><span id="schedule"></span></div><div id="instruction" role="status"></div><div id="dwell"><i></i><span></span></div><div id="cluster"><div class="speed"><b id="speed">0</b><span>km/h</span><div id="limit">40</div></div><div class="switches"><span id="brake-status"></span><span id="door-status"></span><span id="guide-status"></span><span id="camera-status"></span></div></div><div id="telemetry"></div><div id="route-strip">${STOPS.map(st=>`<div data-stop="${st.id}"><i></i><span>${st.zh}</span></div>`).join('')}</div><div id="mobile-buttons"><button data-action="go">Go / 行駛</button><button data-action="stop">Stop / 停車</button><button data-action="doors">Doors / 車門</button><button data-action="camera">Camera / 視角</button></div><div id="route-choices"><button data-action="recover">Recover vehicle</button><button data-action="express">Skip station</button><button data-action="cruise">Cruise on / off</button><button data-action="depot">Depot</button><button data-action="cab">Change cab</button><button data-action="depot-left">Exit left · Industry Park</button><button data-action="depot-right">Exit right · Nai Wai</button></div><canvas id="minimap" width="190" height="430" aria-label="Live route: gold triangle is you, blue rectangles are other ART vehicles, cream circles are stations. Traffic light symbols show each road and its current phase."></canvas><div id="buttons"><button data-action="park">Parking brake</button><button data-action="doors">Doors</button><button data-action="cruise">Cruise control</button><button data-action="guide">Lane guidance</button><button data-action="ramp">Boarding ramp</button><button data-action="priority">Acknowledge request</button></div></div>
-<div id="toast" role="status"></div><div id="pause-sheet" class="modal hidden pm"><header class="pm-head"><img class="pm-logo" src="${logoBase}dark.webp" alt="SGMTS Drive"><span class="pm-title"><b>暫停</b><small>PAUSED</small></span></header><nav class="pm-list" aria-label="Pause menu"><button type="button" id="resume" class="mbtn focus" data-pm="resume">${HOME_ICON.play}<span class="mbtn-label"><b>繼續</b><small>RESUME</small></span></button><button type="button" class="mbtn" data-pm="map">${HOME_ICON.map}<span class="mbtn-label"><b>地圖</b><small>MAP</small></span></button><button type="button" class="mbtn" data-pm="settings">${HOME_ICON.gear}<span class="mbtn-label"><b>設定</b><small>SETTINGS</small></span></button><button type="button" class="mbtn" data-pm="controls">${HOME_ICON.pad}<span class="mbtn-label"><b>操作說明</b><small>CONTROLS</small></span></button><button type="button" class="mbtn" data-pm="fullscreen">${HOME_ICON.expand}<span class="mbtn-label"><b>全螢幕</b><small>FULLSCREEN</small></span></button><button type="button" class="mbtn menu-return" data-pm="title">${HOME_ICON.back}<span class="mbtn-label"><b>回到主選單</b><small>RETURN TO TITLE</small></span></button></nav><section class="pm-stage"><div class="pm-card" id="pm-card"></div><div class="pm-host" id="pm-host" hidden></div></section><footer class="pm-keys"><kbd>Enter</kbd>選擇 <kbd>Esc</kbd>返回 <kbd>P</kbd>繼續</footer></div><div id="report" class="modal hidden"><small>OPERATIONAL PERFORMANCE</small><h1>Journey complete.</h1><div id="report-grade"></div><div id="report-data"></div><button class="menu-return primary">Another journey / 再次出發 ↗</button></div><div id="footnote">DRAWING-LED INTERPRETATION · 圖則參考模擬</div>`;
+<div class="hm-bar hm-bot"><span class="hm-tag">小提示 TIP</span><span class="hm-tip" id="hm-tip"></span><div class="hm-loc"><i></i><b>泥圍 Nai Wai</b><small>HUNG SHUI KIU · NEW TERRITORIES</small></div></div></div>
+<div id="choose-screen"><div class="emblem emblem-small"><img class="brand-logo" src="${logoBase}light.webp" alt=""></div><div class="panel"><h2>Time of day <small>時段</small></h2><div class="pick-row five" data-for="condition"><button type="button" data-value="morning" data-hotkey="1">${PICK.morning}<b>Morning</b><small>早晨</small></button><button type="button" data-value="sunset" data-hotkey="2">${PICK.sunset}<b>Golden hour</b><small>黃昏</small></button><button type="button" data-value="rain" data-hotkey="3">${PICK.rain}<b>Rain</b><small>雨天</small></button><button type="button" data-value="night" data-hotkey="4">${PICK.night}<b>Night</b><small>夜間</small></button><button type="button" data-value="nightrain" data-hotkey="5">${PICK.nightrain}<b>Rainy night</b><small>雨夜</small></button></div><h2>Play type <small>模式</small></h2><div class="pick-row three" data-for="mode"><button type="button" data-value="service" data-hotkey="S">${PICK.service}<b>Drive</b><small>駕駛</small></button><button type="button" data-value="passenger" data-hotkey="P">${PICK.passenger}<b>Passenger</b><small>乘客</small></button><button type="button" data-value="free" data-hotkey="F">${PICK.free}<b>Free roam</b><small>自由探索</small></button></div><section id="spawn-picker" hidden><label for="spawn-location">Start at <small>出發地點</small></label><select id="spawn-location">${freeStarts.map(p=>`<option value="${p.id}">${p.name} · ${p.zh}</option>`).join('')}</select></section><fieldset class="music-picker"><legend>Music <small>音樂</small></legend><label for="menu-track">Menu music <small>選單音樂</small></label><select id="menu-track"></select><label for="game-track">Gameplay music <small>遊戲音樂</small></label><select id="game-track"></select><small>Automatic follows the scene. Your choices are saved.</small><output id="music-playing" aria-live="polite"></output></fieldset><div class="launch"><button id="menu-music" type="button">♫ Play menu music</button><button id="begin" class="primary">${ICONS.go}<b>Begin</b><small>開始駕駛</small></button></div><select id="condition" hidden><option value="morning">Morning</option><option value="sunset">Golden hour</option><option value="rain">Rainy rush hour</option><option value="night">Night</option><option value="nightrain">Rainy night</option></select><select id="mode" hidden><option value="service">Drive</option><option value="passenger">Passenger</option><option value="free">Free roam</option></select></div></div></section>
+<div id="hud" class="hidden"><button type="button" id="line-map" aria-label="Open full map"></button><div id="hud-tools">${roundButton('id="options-button"','menu','Menu')}${roundButton('id="clean-view" aria-pressed="false"','hide','Hide interface')}</div><div id="next-panel" hidden><small id="service-label">LINE 01 · NORTHBOUND</small><div id="stop-banner" data-as-is hidden></div><h2 id="next">泥圍 · Nai Wai</h2><div id="next-distance"></div><div id="signal-status"></div><div id="board" hidden><div class="clock"><b id="clock-now">08:15:00</b><span id="clock-due"></span></div><div class="cells"><div class="cell" id="time-cell"><small id="time-label">尚餘 TIME LEFT</small><b id="time-left">—</b></div><div class="cell" id="mark-cell"><small id="mark-label">停車位置 STOP MARK</small><b id="stop-mark">—</b></div></div><div id="precision" hidden><div class="track"><i></i></div><span id="precision-label"></span></div><div class="load"><span>乘客 On board <b id="onboard">0</b></span><span>分數 Score <b id="board-score">0</b></span><span id="profit" hidden></span></div></div></div><div id="score-panel"><small>SERVICE SCORE</small><b id="score">0000</b><span id="pax"></span><span id="schedule"></span></div><div id="instruction" role="status"></div><div id="dwell"><i></i><span></span></div><div id="act-row">${ACTION_ROW}</div>${roundButton('id="camera"','camera','Change camera')}<div id="drive-pad">${SPEEDO}${roundButton('data-action="stop"','stop','Stop','Stop')}${roundButton('data-action="go"','go','Go','Go')}</div><div id="telemetry"></div><div id="buttons"><button data-action="park">停車制動 Parking brake</button><button data-action="doors">車門 Doors</button><button data-action="ramp">斜板 Boarding ramp</button><button data-action="priority">確認要求 Acknowledge request</button></div></div>
+<div id="toast" role="status"></div><div id="pause-sheet" class="modal hidden pm"><header class="pm-head"><img class="pm-logo" src="${logoBase}dark.webp" alt="SGMTS Drive"><span class="pm-title"><b>選單</b><small>MENU</small></span></header><nav class="pm-list" aria-label="Menu"><button type="button" id="resume" class="mbtn focus" data-pm="resume">${HOME_ICON.play}<span class="mbtn-label"><b>繼續</b><small>RESUME</small></span></button><button type="button" class="mbtn" data-pm="map">${HOME_ICON.map}<span class="mbtn-label"><b>地圖</b><small>MAP</small></span></button><button type="button" class="mbtn" data-pm="settings">${HOME_ICON.gear}<span class="mbtn-label"><b>設定</b><small>SETTINGS</small></span></button><button type="button" class="mbtn" data-pm="controls">${HOME_ICON.pad}<span class="mbtn-label"><b>操作說明</b><small>CONTROLS</small></span></button><button type="button" class="mbtn" data-pm="fullscreen">${HOME_ICON.expand}<span class="mbtn-label"><b>全螢幕</b><small>FULLSCREEN</small></span></button><button type="button" class="mbtn menu-return" data-pm="title">${HOME_ICON.back}<span class="mbtn-label"><b>回到主選單</b><small>RETURN TO TITLE</small></span></button></nav><section class="pm-stage"><div class="pm-card" id="pm-card"></div><div class="pm-host" id="pm-host" hidden></div></section><footer class="pm-keys"><kbd>Enter</kbd>選擇 <kbd>Esc</kbd>返回 <kbd>P</kbd>繼續</footer></div><div id="report" class="modal hidden"><small>OPERATIONAL PERFORMANCE</small><h1>Journey complete.</h1><div id="report-grade"></div><div id="report-data"></div><button class="menu-return primary">Another journey / 再次出發 ↗</button></div><div id="footnote">DRAWING-LED INTERPRETATION · 圖則參考模擬</div>`;
 ;
+nameStations(STOPS);followLanguage();
 const loadingScreen=createLoadingScreen($('#load'),STOPS,logoBase);
 state.loadingVariant=$('#load').dataset.loadingVariant;
 state.menuMusic='auto';state.gameMusic='auto';
@@ -185,20 +193,11 @@ try{
  if(oldStation)saveMusicChoices();
 }catch{}
 audio.updateMusic(state); // The first player gesture unlocks audio.
-// Keep infrequent controls in one native dialog; driving controls stay on the edges.
-const options=document.createElement('dialog');options.id='drive-options';options.innerHTML='<button id="close-options" aria-label="Close options">×</button><h2>Journey options</h2><button class="theme-toggle" type="button" aria-label="Switch interface theme">☾ Dark theme</button>';document.body.append(options);
-{const heading=text=>Object.assign(document.createElement('h3'),{textContent:text});const details=document.createElement('details');details.id='service-details';details.innerHTML='<summary>Service & energy details</summary>';details.append($('#score-panel'),$('#telemetry'));const operation=$('#top-actions .operation-control');const music=document.createElement('fieldset');music.className='music-picker journey-music';music.innerHTML='<legend>Music · 音樂</legend><label for="journey-track">Gameplay music</label><select id="journey-track"></select><output id="journey-music-playing" aria-live="polite"></output>';options.append(music,heading('Controls'),$('#buttons'),heading('Service'),operation,details,heading('Display'),$('#top-actions'));}
-const edge=document.createElement('div');edge.id='edge-tools';edge.innerHTML='<button id="options-button" aria-label="Journey options" title="Journey options"><b>☰</b><small>Menu</small></button>';$('#hud').append(edge);edge.prepend($('#pause'),$('#camera'));
-$('#options-button').onclick=()=>{if(options.open){options.close();return;}document.exitPointerLock?.();keys.clear();options.showModal();};$('#close-options').onclick=()=>options.close();
-const controls=$('#mobile-buttons');for(const [name,icon,label] of [['go','▶','Go'],['stop','■','Stop'],['doors','▥','Doors'],['camera','◉','Camera']]){const b=controls.querySelector('[data-action='+name+']');b.innerHTML='<b>'+icon+'</b><small>'+label+'</small>';b.setAttribute('aria-label',label);b.title=label;}
-controls.querySelector('[data-action=camera]').remove();
-$('#pause').innerHTML='<b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zm7 0h3v14h-3z" fill="currentColor"/></svg></b><small>Pause</small>';$('#pause').setAttribute('aria-label','Pause');$('#camera').innerHTML='<b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg></b><small>Camera</small>';$('#camera').setAttribute('aria-label','Change camera');
-const mapButton=document.createElement('button');mapButton.id='map-button';mapButton.setAttribute('aria-label','Open full map');$('#minimap').replaceWith(mapButton);mapButton.append(document.createElement('canvas'));mapButton.firstChild.id='minimap';mapButton.firstChild.width=190;mapButton.firstChild.height=190;
-mapButton.setAttribute('aria-label','Open full map');mapButton.onclick=()=>openMap();
-const speedDial=document.createElement('label');speedDial.id='speed-dial';speedDial.innerHTML='<span>SET SPEED</span><output id="target-speed">0</output><small>km/h</small><input id="speed-control" type="range" min="0" max="60" step="1" value="0" aria-label="Target speed in kilometres per hour">';$('#hud').append(speedDial);
+$('#options-button').onclick=()=>action('pause');$('#line-map').onclick=()=>openMap();
+const drawLine=createLineMap($('#line-map')),drawSpeed=createSpeedo($('#speedo'));
 $('#speed-control').oninput=e=>{state.speedSetting=Number(e.target.value);$('#target-speed').value=state.speedSetting;if(state.speedSetting===0){action('stop');return;}action('go');};
-// Fast-forward (edge column) and the event stack under the service board: NEXT STEP chip, then the toast banner.
-const ffButton=document.createElement('button');ffButton.id='ff-button';ffButton.dataset.action='ff';ffButton.setAttribute('aria-label','Fast-forward');ffButton.innerHTML='<b aria-hidden="true">⏩</b><small>Fast 1×</small>';$('#edge-tools').append(ffButton);
+// What the Menu keeps (Settings tabs below): music, timetable, score and the lesser vehicle controls.
+const journeyMusic=document.createElement('fieldset');journeyMusic.className='music-picker journey-music';journeyMusic.innerHTML='<label for="journey-track">行車電台</label><select id="journey-track"></select><output id="journey-music-playing" aria-live="polite"></output>';document.body.append(journeyMusic);
 // Touch pad: the joystick and buttons press the same keys as the desktop, so touch and keyboard share one code path.
 const pad=document.createElement('div');pad.id='touch-pad';pad.innerHTML='<div id="joystick" role="application" aria-label="Movement joystick"><i></i></div><button id="pad-enter" data-key="Enter"><b>⏏</b><small>Walk</small></button><button id="pad-talk" data-key="KeyE"><b>💬</b><small>Talk</small></button><button id="pad-up" data-key="Space"><b>▲</b><small>Jump</small></button><button id="pad-down" data-key="ControlLeft"><b>▼</b><small>Down</small></button><button id="pad-fast" data-key="ShiftLeft"><b>»</b><small>Fast</small></button><button id="pad-brake" data-key="Space"><b>■</b><small>Brake</small></button><button id="pad-sit" data-key="KeyX"><b>⇵</b><small>Sit</small></button>';$('#hud').append(pad);
 const capture=(el,e)=>{try{el.setPointerCapture(e.pointerId);}catch{}},press=(code,down)=>dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,key:code}));
@@ -206,38 +205,34 @@ for(const b of pad.querySelectorAll('button')){b.onpointerdown=e=>{e.preventDefa
 const joystick=$('#joystick');const STICK_KEYS=['KeyW','KeyS','KeyA','KeyD','ShiftLeft'];let stick=null,stickX=0,stickY=0;
 function releaseStick(){if(stick===null)return;stick=null;stickX=stickY=0;joystick.firstChild.style.transform='';if(state.avatar!=='car')STICK_KEYS.forEach(k=>keys.delete(k));}
 function moveStick(e){const r=joystick.getBoundingClientRect(),R=r.width/2;let x=(e.clientX-r.left-R)/R,y=(e.clientY-r.top-R)/R;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}joystick.firstChild.style.transform=`translate(${x*R*.6}px,${y*R*.6}px)`;
- stickX=x;stickY=y;if(state.avatar==='car')return;
+ stickX=x;stickY=y;if(state.avatar==='car'||state.avatar==='drive'&&state.mode!=='free')return;
  const on={KeyW:y<-.35,KeyS:y>.35,KeyA:x<-.35,KeyD:x>.35,ShiftLeft:m>.95};for(const k of STICK_KEYS)on[k]?keys.add(k):keys.delete(k);}
 joystick.onpointerdown=e=>{e.preventDefault();if(stick!==null)return;stick=e.pointerId;moveStick(e);capture(joystick,e);};joystick.onpointermove=e=>{if(e.pointerId===stick)moveStick(e);};joystick.onpointerup=joystick.onpointercancel=joystick.onlostpointercapture=e=>{if(stick===e.pointerId)releaseStick();};
 // Keyboard wording in prompts becomes touch wording on phones.
 const touchText=t=>mobile?t.replace(/WASD walk · Shift run( · Space jump)? · (mouse look|click the scene, then move the mouse to look)/,'joystick to walk (push fully to run) · ▲ jump · drag to look').replace('W pedal · S brake','joystick up to pedal · down to brake').replace(/A\/D change side/,'left/right to change side').replace(/\bE (to chat|talk|· talk)/,'💬 $1').replace(/(press )?\bEnter\b/g,'⏏').replace(/move (the )?mouse to look(, scroll to zoom)?/,'drag to look').replace('WASD move · Shift boost · Space/Ctrl altitude','joystick to fly (push fully to boost) · ▲/▼ altitude · drag to look'):t;
 const stack=document.createElement('div');stack.id='hud-stack';stack.append($('#instruction'),$('#toast'));$('#hud').append(stack);
 let tipsEnabled=true;try{tipsEnabled=localStorage.getItem('sgmts-tips')!=='off';}catch{}
-const tipsButton=document.createElement('button');tipsButton.id='tips-toggle';tipsButton.type='button';$('#edge-tools').append(tipsButton);
-function updateTipsButton(){tipsButton.innerHTML='<b>💡</b><small>'+(tipsEnabled?'Tips on':'Tips off')+'</small>';tipsButton.setAttribute('aria-pressed',String(tipsEnabled));tipsButton.setAttribute('aria-label',tipsEnabled?'Turn off tips / 關閉提示':'Turn on tips / 開啟提示');document.body.classList.toggle('tips-off',!tipsEnabled);}
-updateTipsButton();
-tipsButton.onclick=()=>{tipsEnabled=!tipsEnabled;try{localStorage.setItem('sgmts-tips',tipsEnabled?'on':'off');}catch{}lastPrompt='';promptUntil=performance.now()+5500;updateTipsButton();contextualPrompt(...currentPrompt);};
-let currentPrompt=[],lastPrompt='',promptUntil=0;
+function setTips(on){tipsEnabled=on;try{localStorage.setItem('sgmts-tips',on?'on':'off');}catch{}lastPrompt='';promptUntil=performance.now()+5500;document.body.classList.toggle('tips-off',!on);contextualPrompt(...currentPrompt);}
+document.body.classList.toggle('tips-off',!tipsEnabled);
+let currentPrompt=[],lastPrompt='',promptUntil=0,saidPrompt;
 function highlightTip(action){
  const targets=tipsEnabled&&state.screen==='driving'&&action?[...document.querySelectorAll(`[data-action="${action}"]`)]:[];
  const target=targets.find(el=>el.checkVisibility({checkVisibilityCSS:true}));
- const button=target||(targets.some(el=>options.contains(el))?$('#options-button'):null);
+ const button=target||(targets.length?$('#options-button'):null);// in the Menu's settings
  document.querySelectorAll('.tip-target').forEach(el=>{if(el!==button){el.classList.remove('tip-target');el.removeAttribute('aria-describedby');}});
  if(button){button.classList.add('tip-target');button.setAttribute('aria-describedby','instruction');}
 }
 // Action prompts stay up until done; informational ones fade after 5.5 s (keyed so a changing distance does not restart the timer).
-function contextualPrompt(text,persistent=false,key=text,action=null){currentPrompt=[text,persistent,key,action];if(key!==lastPrompt){lastPrompt=key;promptUntil=performance.now()+5500;}const visible=tipsEnabled&&!!text&&(!!persistent||performance.now()<promptUntil);$('#instruction').textContent=touchText(text||'');$('#instruction').classList.toggle('action',!!persistent);$('#instruction').classList.toggle('prompt-visible',visible);highlightTip(visible?action:null);}
-// Edges are smoothed everywhere: a phone's chip does it in its tile memory, and without it every bar and wire blinks. Sharpness is pixel ratio: phones render up to 1.75× (tablets 1.5×, desktops 2×) and the governor trades it against frame time (src/adaptive-resolution.js).
-const tablet=/iPad|Tablet/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent),maxRatio=Math.max(.85,Math.min(devicePixelRatio||1,mobile?(tablet?1.5:1.75):2)),
- newGovernor=target=>createGovernor({min:Math.min(maxRatio,mobile?LITE?1:.9:.85),max:maxRatio,start:Math.min(maxRatio,mobile?LITE?1.25:1:1.5),target}),pace=LITE?createPace():null;
+function contextualPrompt(text,persistent=false,key=text,action=null){currentPrompt=[text,persistent,key,action];if(key!==lastPrompt){lastPrompt=key;promptUntil=performance.now()+5500;}const visible=tipsEnabled&&!!text&&(!!persistent||performance.now()<promptUntil);if(text!==saidPrompt){saidPrompt=text;$('#instruction').textContent=touchText(text||'');}$('#instruction').classList.toggle('action',!!persistent);$('#instruction').classList.toggle('prompt-visible',visible);highlightTip(visible?action:null);}
+// Edges are smoothed everywhere: a phone's chip does it in its tile memory, and without it every bar and wire blinks. Sharpness is pixel ratio: phones render up to 1.75× (tablets 1.5×, desktops 1.75×) and the governor trades it against frame time (src/adaptive-resolution.js).
+const tablet=/iPad|Tablet/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent),maxRatio=Math.max(.85,Math.min(devicePixelRatio||1,mobile?(tablet?1.5:1.75):1.75)),
+ newGovernor=target=>createGovernor({min:Math.min(maxRatio,mobile?LITE?1:.9:1),max:maxRatio,start:Math.min(maxRatio,mobile?LITE?1.25:1:1.5),target}),pace=LITE?createPace():null;
 let governor=newGovernor();
 const renderer=(()=>{try{return new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(error){loadingScreen.fail('3D graphics could not start. Enable WebGL or try another browser.');throw error;}})();renderer.setPixelRatio(governor.ratio);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.shadowMap.enabled=true;renderer.shadowMap.type=LITE?T.BasicShadowMap:T.PCFSoftShadowMap;$('#viewport').appendChild(renderer.domElement);
 const cinematicGraphics=!LITE&&readSetting('sgmts-graphics')==='cinematic';
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.15,1600);scene.fog=new T.FogExp2(0xb8cdd6,.0012);
 // The scene root never moves; avoid forcing every descendant world matrix dirty each frame.
 scene.matrixAutoUpdate=false;
-const windSeeds=Float32Array.from({length:180*3},()=>Math.random()),windPositions=new Float32Array(windSeeds.length),windGeometry=new T.BufferGeometry();windGeometry.setAttribute('position',new T.BufferAttribute(windPositions,3));const windParticles=new T.Points(windGeometry,new T.PointsMaterial({color:0xe8eee4,size:.13,transparent:true,opacity:.42,depthWrite:false}));windParticles.name='Wind particles';scene.add(windParticles);
-function updateWind(subject){for(let i=0;i<windSeeds.length;i+=3){windPositions[i]=((windSeeds[i]*90+elapsed*7)%90)-45;windPositions[i+1]=windSeeds[i+1]*16+1;windPositions[i+2]=((windSeeds[i+2]*70+elapsed*1.8)%70)-35;}windGeometry.attributes.position.needsUpdate=true;windParticles.position.copy(subject);}
 const sky=new Sky();sky.scale.setScalar(45000);sky.material.uniforms.turbidity.value=3;sky.material.uniforms.rayleigh.value=1.25;sky.material.uniforms.mieCoefficient.value=.005;sky.material.uniforms.mieDirectionalG.value=.83;sky.material.uniforms.sunPosition.value.set(-.5,.4,-.3);scene.add(sky);
 const ambient=new T.HemisphereLight(0xd1e2e7,0x697461,.7);scene.add(ambient);const sun=new T.DirectionalLight(0xffe5bd,3.0);sun.castShadow=true;
 // ponytail: Concentrate the map around the moving vehicle so thin railings and leaves keep their shadows.
@@ -530,7 +525,7 @@ function makeTraffic(){
  cityLanes=cityGraph(environment.network,crossingAllowed);
  cityTraffic=createTraffic(cityLanes,{count:LITE?26:44,fleet:types.map(t=>({kind:t.id,length:t.length,width:t.width,height:t.height})),
   signal:X=>{const sig=signalObjects.find(s=>s.c===X.c);return !sig||signalAt(sig,true)==='go';}});
- for(const car of cityTraffic.cars){const group=streetModel(car.kind);group.name='traffic-'+car.kind;setTrafficShadows(group,car.kind);group.visible=false;scene.add(group);
+ for(const car of cityTraffic.cars){const group=streetModel(car.kind);group.name='traffic-'+car.kind;setTrafficShadows(group,car.kind);if(LITE&&car.kind==='minibus')standIn(group,{stop:/^minibus-steering-wheel$/,model:'minibus'}).show(true);group.visible=false;scene.add(group);
   traffic.push({group,kind:car.kind,width:car.width,length:car.length,height:car.height,v:0,life:car});}
  // …and people on the city footways (both sides of every street), recycled within 140 m of the camera.
  const footwayPaths=cityFootways(environment.network);
@@ -795,19 +790,19 @@ function coach(st,d,loop,explore){const p=(text,action,key=text)=>[text,1,key,ac
    return p('Press Change cab for the return trip / 按 Change cab 回程','cab');
   }
   if(state.phase==='boarding'&&!doorsOpen)return dockError(st).valid?p('Press Doors to resume boarding / 按 Doors 繼續上落客','doors'):['Return to the stop mark, then open Doors / 返回停車位置後開門',1];
-  if(state.phase==='boarding')return state.mode==='access'&&state.index%2===0&&state.ramp<.98?p('Open ☰ options → press Boarding ramp / 開啟選項 → 上落斜板','ramp'):[`Passengers ${terminus?'alighting':'boarding'} · ${Math.min(99,Math.floor(state.dwell/(state.requiredDwell||1)*100))}% · keep the doors open`,1,'boarding'];
+  if(state.phase==='boarding')return state.mode==='access'&&state.index%2===0&&state.ramp<.98?p('Menu → Settings → Driving → Boarding ramp / 開啟選項 → 上落斜板','ramp'):[`Passengers ${terminus?'alighting':'boarding'} · ${Math.min(99,Math.floor(state.dwell/(state.requiredDwell||1)*100))}% · keep the doors open`,1,'boarding'];
   if(state.phase==='departure'&&!state.doorTarget&&state.door>.001)return ['Doors closing · please wait / 車門關閉中，請稍候',1,'doors-closing'];
-  if(state.phase==='departure')return state.ramp>.01?p('Open ☰ options → press Boarding ramp to retract it / 收回斜板','ramp'):state.hold>0?[`Hold for departure clearance · ${Math.ceil(state.hold)} s`,1,'hold']:p('Press Doors to close them / 按 Doors 關門','doors');
+  if(state.phase==='departure')return state.ramp>.01?p('Menu → Settings → Driving → Boarding ramp to retract it / 收回斜板','ramp'):state.hold>0?[`Hold for departure clearance · ${Math.ceil(state.hold)} s`,1,'hold']:p('Press Doors to close them / 按 Doors 關門','doors');
   const e=dockError(st),near=d<60&&d>-45,off=`${Math.abs(d).toFixed(1)} m ${d>0?'short of':'past'} the stop mark`,wrongSide=state.doorSide!==boardingSide(vehicle,st);
   if(doorsOpen){
-   if(e.valid)return ack?p('Open ☰ options → press Acknowledge request / 確認乘客要求','priority'):['Doors opening · passenger exchange starts',0];
+   if(e.valid)return ack?p('Menu → Settings → Driving → Acknowledge request / 確認乘客要求','priority'):['Doors opening · passenger exchange starts',0];
    if(!near)return p('Press Doors to close them before moving / 按 Doors 關門','doors');
    if(wrongSide)return p('Press Doors to close them, then X to switch sides','doors');
    if(e.error<=8)return p('Press Doors to close them before realigning / 按 Doors 關門','doors');
    return [`Doors are open but you are ${off} · ${m(`close the doors (E) and ${d>0?'move forward (W)':'reverse (R)'}`,`tap Doors to close them, then ${d>0?'tap Go to move up':'tap Go to continue'}`)}`,1,'doors-off','doors'];
   }
   if(stopped&&near){
-   if(e.valid)return ack?p('Open ☰ options → press Acknowledge request / 確認乘客要求','priority'):p('Press Doors to let passengers on / 按 Doors 開門上落客','doors','on-mark');
+   if(e.valid)return ack?p('Menu → Settings → Driving → Acknowledge request / 確認乘客要求','priority'):p('Press Doors to let passengers on / 按 Doors 開門上落客','doors','on-mark');
    // On the mark at the A10 island the doors change sides: say so before treating a cruising tram as held.
    if(wrongSide&&st.id==='A10'&&e.error<=8&&Math.abs(d)<1)return p('Press Doors to open towards the island / 按 Doors 開啟島式月台一側車門','doors','on-mark');
    if(state.cruise&&!state.park)return [`Cruise is holding for ${holdReason()} · it moves up to the mark when clear`,0,'hold'];
@@ -820,39 +815,30 @@ function coach(st,d,loop,explore){const p=(text,action,key=text)=>[text,1,key,ac
  }
  if(doorsOpen)return p('Press Doors to close them before driving / 按 Doors 關門','doors');
  if(stopped&&state.cruise&&!state.park)return [`Cruise is holding for ${holdReason()}`,0,'hold'];
- if(stopped)return p('Press Go — drive and stop automatically / 按 Go 自動行駛及停站','go','depart');
- return state.cruise?[st&&!explore?`Cruise is driving · ${st.name} in ${Math.max(0,d).toFixed(0)} m`:'Cruise is driving',0,'cruise']:[m('W accelerate · S brake · A/D steer · V cruise','Tap Go to drive'),0,'manual'];
+ if(stopped)return p(help==='full'?'Press Go — drive and stop automatically / 按 Go 自動行駛及停站':'Press Go to set off · you stop at the STOP board','go','depart-'+help);
+ return state.cruise?[st&&!explore?`Cruise is driving · ${st.name} in ${Math.max(0,d).toFixed(0)} m`:'Cruise is driving',0,'cruise']:[help==='speed'?m('W/S or the speedometer set the speed · the computer steers','Drag the speed bar to set your speed · the computer steers'):help==='off'?m('W accelerate · S brake · A/D steer · V cruise','Joystick steers · drag the speed bar to set your speed'):m('W accelerate · S brake · A/D steer · V cruise','Tap Go to drive'),0,'manual-'+help];
 }
 // Also to anyone who will have walked into the lane by the time the tram gets there.
 const playerYields=c=>c.active&&crosserInPath(c.lat,c.dir,state.lat,2.35,2.2+Math.max(0,Math.min(12,1.3*(c.s-state.s)*travelDirection()/Math.max(3,Math.abs(state.v)))));
 function holdReason(){const dir=travelDirection(),hold=branchHold(state.s,dir,ai);if(hold!==null&&Math.abs(state.s-hold)<2)return 'A9 junction clearance';if(signalObjects.some(g=>!g.underpass&&signalAt(g)!=='go'&&(g.centre-state.s)*dir>0&&(g.centre-state.s)*dir<80))return 'the red signal';if(crossers.some(c=>playerYields(c)&&(c.s-state.s)*dir>0&&(c.s-state.s)*dir<60))return 'crossing pedestrians';return 'the vehicle ahead';}
 // Service board (Densha de Go style): stopping/passing banner, stop-mark distance and precision bar, clock, timetable and load.
-function serviceBoard(st,d,loop,explore){const service=!loop&&!explore&&!state.depotRoute&&!noCab()&&!!st,dir=travelDirection(),due=state.nextDue,banner=$('#stop-banner'),ahead=x=>(stopTarget(x,dir)-state.s)*dir,skip=service&&STOPS.find(x=>state.skipped.includes(x.id)&&ahead(x)>-10&&ahead(x)<300),stopping=service&&state.phase==='approach'&&d<=300&&d>-8;
+function serviceBoard(st,d,loop,explore){const service=!loop&&!explore&&!state.depotRoute&&!noCab()&&!!st,dir=travelDirection(),due=state.nextDue,banner=$('#stop-banner'),ahead=x=>(stopTarget(x,dir)-state.s)*dir,skip=service&&STOPS.find(x=>state.skipped.includes(x.id)&&ahead(x)>-10&&ahead(x)<300),stopping=service&&state.phase!=='terminus'&&d<=300&&d>-8;
  $('#board').hidden=!service;$('#next-distance').hidden=service;banner.hidden=!(skip||stopping);$('#next').hidden=!banner.hidden;banner.classList.toggle('pass',!!skip);
- if(skip)setHTML(banner,`<b>${skip.zh}站 通過</b><small>Passing ${skip.name} · skipped</small>`);else if(stopping)setHTML(banner,`<b>${st.zh}站 停車</b><small>Stopping at ${st.name}${state.index===journeyTerminus(STOPS,dir)?' · terminus':''}</small>`);
+ if(skip)setHTML(banner,`<small>${say('Passing','通過')}</small><b>${say(skip.name,skip.zh+'站')}</b>`);else if(stopping)setHTML(banner,`<small>${say('Stopping at','停車')}${state.index===journeyTerminus(STOPS,dir)?say(' · terminus',' · 總站'):''}</small><b>${say(st.name,st.zh+'站')}</b>`);
  if(!service)return;
  // Grade the stop only once the vehicle has settled (or run past the mark); while still rolling in, the bar shows where the nose is without crying 'TOO SHORT'.
  const late=!!due&&due.left<0,off=-d,precise=Math.abs(d)<=30,settled=Math.abs(state.v)<1.5||off>=0,grade=!settled?'near':Math.abs(off)<=.5?'perfect':Math.abs(off)<=2?'good':Math.abs(off)<=8?'ok':'off';
- $('#clock-now').textContent=clockText(state.time);$('#clock-due').textContent=due?`${due.kind==='depart'?'DEP':'ARR'} ${clockText(due.due)}`:'';
- const narrow=innerWidth<480;$('#time-cell').classList.toggle('late',late);$('#time-label').textContent=late?'遲 LATE':due?.kind==='depart'?(narrow?'發車 DEPART':'發車 DEPART IN'):(narrow?'尚餘 TIME':'尚餘 TIME LEFT');$('#mark-label').textContent=narrow?'停車位置 STOP':'停車位置 STOP MARK';$('#time-left').textContent=due?`${late?'−':''}${Math.abs(Math.round(due.left))} s`:'—';
- $('#precision').hidden=!precise;$('#mark-cell').dataset.grade=precise?grade:'';$('#stop-mark').textContent=precise&&settled?`${off>=.05?'+':off<=-.05?'−':'±'}${Math.abs(off).toFixed(1)} m`:d<0?`${Math.round(-d)} m past`:d>=1000?`${(d/1000).toFixed(2)} km`:`${Math.round(d)} m`;
- if(precise){$('#precision i').style.left=`${50+clamp(off,-10,10)*5}%`;$('#precision-label').dataset.grade=grade;$('#precision-label').textContent=grade==='near'?'STOP AHEAD':grade==='perfect'?'PERFECT':grade==='good'?'GOOD':grade==='ok'?(off<0?'SHORT':'OVER'):off<0?'TOO SHORT':'TOO FAR';}
- $('#onboard').textContent=state.pax;
-}
-// The stack follows the service board; an expanded map pushes it aside (wide screens) or below the map (narrow ones).
-let stackLayoutKey='';
-function placeStack(){
- const route=$('#next-panel').getBoundingClientRect(),map=$('#map-button').getBoundingClientRect();
- const top=Math.round(Math.max(route.bottom,map.bottom)+8)+'px';
- stack.style.marginLeft='';
- stack.style.top=top;
- $('#hud').style.setProperty('--below-route',top);
+ word('#clock-now',clockText(state.time));word('#clock-due',due?`${due.kind==='depart'?'DEP':'ARR'} ${clockText(due.due)}`:'');
+ const narrow=innerWidth<480;$('#time-cell').classList.toggle('late',late);word('#time-label',late?'遲 LATE':due?.kind==='depart'?(narrow?'發車 DEPART':'發車 DEPART IN'):(narrow?'尚餘 TIME':'尚餘 TIME LEFT'));word('#mark-label',narrow?'停車位置 STOP':'停車位置 STOP MARK');word('#time-left',due?`${late?'−':''}${Math.abs(Math.round(due.left))} s`:'—');
+ $('#precision').hidden=!precise;$('#mark-cell').dataset.grade=precise?grade:'';word('#stop-mark',precise&&settled?`${off>=.05?'+':off<=-.05?'−':'±'}${Math.abs(off).toFixed(1)} m`:d<0?`${Math.round(-d)} m past`:d>=1000?`${(d/1000).toFixed(2)} km`:`${Math.round(d)} m`);
+ if(precise){$('#precision i').style.left=`${50+clamp(off,-10,10)*5}%`;$('#precision-label').dataset.grade=grade;word('#precision-label',grade==='near'?'STOP AHEAD':grade==='perfect'?'PERFECT':grade==='good'?'GOOD':grade==='ok'?(off<0?'SHORT':'OVER'):off<0?'TOO SHORT':'TOO FAR');}
+ word('#onboard',state.pax);word('#board-score',Math.round(state.score));
 }
 let ffRate=1;
 // Fast-forward multiplies simulation substeps only; it is available whenever the game is running.
 function ffBlock(){return state.screen==='driving'?'':'paused';}
 // Layout self-check (debug hook): visible HUD panels/controls whose boxes intersect each other or leave the viewport.
-function hudOverlaps(){const els=[...document.querySelectorAll('#map-button,#next-panel,#instruction,#toast,#edge-tools>button,#car-radio>summary,#clean-view,#route-choices>button,#speed-dial,#mobile-buttons>button,#cluster,#dwell,#joystick,#touch-pad>button')].filter(el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&el.getBoundingClientRect().width>0),name=el=>el.id||el.dataset.action,out=[];
+function hudOverlaps(){const els=[...document.querySelectorAll('#line-map,#next-panel,#instruction,#toast,#hud-tools>button,#car-radio>summary,#act-row>button,#speedo,#drive-pad>button,#camera,#dwell,#joystick,#touch-pad>button')].filter(el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&el.getBoundingClientRect().width>0),name=el=>el.id||el.dataset.action,out=[];
  for(const [i,el] of els.entries()){const a=el.getBoundingClientRect();if(a.left<0||a.top<0||a.right>innerWidth||a.bottom>innerHeight)out.push([name(el),'viewport']);for(const other of els.slice(i+1)){const b=other.getBoundingClientRect();if(a.left<b.right-.5&&b.left<a.right-.5&&a.top<b.bottom-.5&&b.top<a.bottom-.5)out.push([name(el),name(other)]);}}return out;}
 // Painted white stop line at every station and direction, on the nose line of a correctly docked vehicle.
 function markTexture(draw,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;}
@@ -900,7 +886,7 @@ function lightStreetObjects(night){
  streetLights.forEach((light,i)=>{const q=lit[i];if(!q){light.intensity=0;return;}const p=q.p,h=Math.max(1,p.y-(p.groundY??=sample(project(p.x,p.z)).groundY));light.position.set(p.x,p.y-.15,p.z);light.distance=Math.min(36,Math.max(12,h*2.8));light.intensity=Math.min(160,8*h)*q.k;});}
 // Keep the nighttime shader light count stable; moving lamps change intensity, not visibility.
 function lightScene(){const night=dark(state.condition);glowPeople(night);if(night){lightRoadUsers(true);lightStreetObjects(true);}for(const l of headlights){l.intensity=night&&!noCab()?120:0;if(vehicle){l.position.copy(vehicle.sections[0].localToWorld(new T.Vector3(l.userData.side*.85,1,-5.4)));l.target.position.copy(vehicle.sections[0].localToWorld(new T.Vector3(l.userData.side*1.5,.1,-45)));}}}
-$('#night').onclick=()=>{state.condition=dark(state.condition)?'morning':'night';$('#condition').value=state.condition;weather();};
+$('#night').onclick=()=>{state.condition=dark(state.condition)?'morning':'night';$('#condition').value=state.condition;weather();void renderer.compileAsync(scene,camera);};
 $('#headway').onchange=()=>{state.headway=Number($('#headway').value)===210?210:300;resetStreetLife();const p=fleetPlan(state.headway);toast(`${p.count} running services${p.convoy===2?' · two-vehicle convoys':''}`);};
 
 async function startJourney(mode=$('#mode').value){
@@ -914,8 +900,10 @@ async function startJourney(mode=$('#mode').value){
  await nextLoadingFrame();
  try{
   const start=mode==='free'?journeySpawn($('#spawn-location').value):null,at=start?{x:start.freeX,z:start.freeZ}:sample(STOPS[0].s);
-  await westernTerrain.prepare(at.x,at.z);
+  if(!LITE)await westernTerrain.prepare(at.x,at.z);// Lite keeps the plain hills
   reset(mode);
+  // Night has some hundred shaders of its own. Made here, behind the loading screen, or the first seconds of the drive freeze for them.
+  {const screen=state.screen;state.screen='loading';prepareNear(vehicle.sections[0].position,90,true);try{await Promise.race([renderer.compileAsync(scene,camera),new Promise(done=>setTimeout(done,12000))]);}finally{state.screen=screen;}last=lastNow=performance.now();}
   draw(performance.now());
   loadingScreen.finish();
   $('#load').classList.add('hidden');
@@ -923,7 +911,7 @@ async function startJourney(mode=$('#mode').value){
 }
 function reset(mode=$('#mode').value){if(!ready)return;
  if(!['service','passenger','free'].includes(mode))mode='service';
- for(const a of ai)delete a.control;resetAvatar();audio.cancelAnnouncement();if(vehicle.flipped){vehicle.sections.reverse();vehicle.flipped=false;}vehicle.isAI=false;state.returning=false;state.depotRoute=false;state.depotSelected=false;state.depotOutbound=false;state.depotExitDir=1;state.branchCurve=depotCurve;vehicle.terminal=null;Object.assign(state,{screen:'driving',trip:0,parkingAwarded:[],announced:[],contextSpoken:[],speedSetting:0,mode,tinYingDistance:null,tinYingSelected:false,condition:$('#condition').value,s:stopTarget(STOPS[0]),v:0,lat:5.4,steer:0,yaw:0,park:true,door:0,doorTarget:0,doorSide:1,ramp:0,rampTarget:0,index:0,phase:'approach',dwell:0,pax:0,score:0,energy:0,regen:0,battery:92,time:0,cruise:false,guide:true,mobileBrake:false,cam:corridorWorld&&mode==='service'?1:0,indicator:0,accel:0,travel:0,served:[],skipped:[],missed:[],incidents:0,penalties:0,crashed:false,eventLog:[],priority:false,loopS:0,loopDone:false,requestAck:false,hold:0,lastKerb:-10,lastCrash:-10,lastHarsh:-10,speedingT:0,freeSpeed:0,walkTip:false,frameTimes:[],frames:0});$('#speed-control').value=0;$('#target-speed').value=0;keys.clear();vehicle.yaws.fill(0);vehicle.posed=false;resetOrbit();firstCamera=true;walkerObjects.forEach(p=>p.progress=0);resetStreetLife();traffic.forEach((c,i)=>{c.lat=c.start;c.v=0;});signalObjects.forEach(s=>s.passed=false);if(mode==='free'){Object.assign(state,journeySpawn($('#spawn-location').value));orbit.pitch=state.freePitch;state.s=state.freeS;state.lat=1.9;}ffRate=1;state.arrivals=[];makeSchedule();document.body.dataset.mode=mode;weather();show('driving');poseTram(vehicle,state.s,state.lat,false,0,mode==='turnback');audio.initAudio();
+ for(const a of ai)delete a.control;resetAvatar();audio.cancelAnnouncement();if(vehicle.flipped){vehicle.sections.reverse();vehicle.flipped=false;}vehicle.isAI=false;state.returning=false;state.depotRoute=false;state.depotSelected=false;state.depotOutbound=false;state.depotExitDir=1;state.branchCurve=depotCurve;vehicle.terminal=null;Object.assign(state,{screen:'driving',trip:0,parkingAwarded:[],announced:[],contextSpoken:[],speedSetting:0,mode,tinYingDistance:null,tinYingSelected:false,condition:$('#condition').value,s:stopTarget(STOPS[0]),v:0,lat:5.4,steer:0,yaw:0,park:true,door:0,doorTarget:0,doorSide:1,ramp:0,rampTarget:0,index:0,phase:'approach',dwell:0,pax:0,score:0,energy:0,regen:0,battery:92,time:0,cruise:false,dial:false,guide:help!=='off',mobileBrake:false,cam:corridorWorld&&mode==='service'?1:0,indicator:0,accel:0,travel:0,served:[],skipped:[],missed:[],incidents:0,penalties:0,crashed:false,eventLog:[],priority:false,loopS:0,loopDone:false,requestAck:false,hold:0,lastKerb:-10,lastCrash:-10,lastHarsh:-10,speedingT:0,freeSpeed:0,walkTip:false,frameTimes:[],frames:0});$('#speed-control').value=0;$('#target-speed').value=0;keys.clear();vehicle.yaws.fill(0);vehicle.posed=false;resetOrbit();firstCamera=true;walkerObjects.forEach(p=>p.progress=0);resetStreetLife();traffic.forEach((c,i)=>{c.lat=c.start;c.v=0;});signalObjects.forEach(s=>s.passed=false);if(mode==='free'){Object.assign(state,journeySpawn($('#spawn-location').value));orbit.pitch=state.freePitch;state.s=state.freeS;state.lat=1.9;}ffRate=1;state.arrivals=[];makeSchedule();document.body.dataset.mode=mode;weather();show('driving');poseTram(vehicle,state.s,state.lat,false,0,mode==='turnback');audio.initAudio();
  if(tipsEnabled)toast(mode==='free'?mobile?'Free roam · joystick to move · drag to look':'Free roam · WASD move · Shift boost · Space/Ctrl altitude':'Welcome aboard · E to open the left doors at Nai Wai');
  if(mode==='free'&&state.freeWalk){// a start on foot or at the wheel
   state.mode='explore';document.body.dataset.mode='explore';toggleAvatar();const q=groundAt(state.freeX,state.freeZ,state.freeS);
@@ -933,7 +921,7 @@ function reset(mode=$('#mode').value){if(!ready)return;
  // The next tram towards Chung Fu that is on its way or at a stop, with the passenger already aboard.
  if(mode==='passenger'){const t=ai.filter(a=>a.active&&a.dir===1&&!a.terminal).sort((a,b)=>a.s-b.s)[0];if(t)board(t,true);else toast('No tram is running just now');}
 }
-function show(screen){if(screen!=='driving'){carRadio.close();carMouseLook=false;}if(screen==='menu'){document.body.dataset.town='';resetAvatar();if(['driving','paused','complete'].includes(state.screen))menuStage('choose');}if(screen!=='driving'){document.exitPointerLock?.();if(state.avatar==='car'){keys.clear();releaseStick();}}if(screen!=='menu'&&homeOpen)homePanel(null);state.screen=screen;$('#menu').classList.toggle('hidden',screen!=='menu');$('#hud').classList.toggle('hidden',!['driving','paused'].includes(screen));$('#pause-sheet').classList.toggle('hidden',screen!=='paused');if(screen==='paused')pmOpened();if(screen==='driving')lockMouse();$('#report').classList.toggle('hidden',screen!=='complete');document.body.dataset.screen=screen;for(const el of document.querySelectorAll('#camera,#score-panel,#cluster,#route-strip,#buttons,#dwell'))el.classList.toggle('hidden',state.mode==='free'||state.mode==='passenger'&&el.id!=='camera');}
+function show(screen){if(screen!=='driving'){carRadio.close();carMouseLook=false;}if(screen==='menu'){document.body.dataset.town='';resetAvatar();if(['driving','paused','complete'].includes(state.screen))menuStage('choose');}if(screen!=='driving'){document.exitPointerLock?.();if(state.avatar==='car'){keys.clear();releaseStick();}}if(screen!=='menu'&&homeOpen)homePanel(null);state.screen=screen;$('#menu').classList.toggle('hidden',screen!=='menu');$('#hud').classList.toggle('hidden',!['driving','paused'].includes(screen));$('#pause-sheet').classList.toggle('hidden',screen!=='paused');if(screen==='paused')pmOpened();if(screen==='driving')lockMouse();$('#report').classList.toggle('hidden',screen!=='complete');document.body.dataset.screen=screen;for(const el of document.querySelectorAll('#camera,#dwell'))el.classList.toggle('hidden',state.mode==='free'||state.mode==='passenger'&&el.id!=='camera');}
 function penalty(message,points=20){state.score=Math.max(0,state.score-points);state.penalties++;(state.eventLog ||= []).push({time:state.time,message,points});toast(message+' −'+points);audio.playWarning();}
 // Trilingual like every other announcement: braking/curves use the recorded handrail message.
 function passengerComfort(){
@@ -941,8 +929,8 @@ function passengerComfort(){
  if(hazard&&!state.handrailHazard&&state.time-(state.lastHandrail??-Infinity)>=45){state.lastHandrail=state.time;audio.announce('handrail');}
  state.handrailHazard=hazard;
 }
-function action(name){if(name==='camera'&&state.avatar==='ride'){rideView();return;}if(name==='camera'&&state.mode!=='free'){state.cam=(state.cam+1)%CAMERAS.length;resetOrbit();firstCamera=true;shadowForce=true;toast(CAMERAS[state.cam]);return;}if(name==='sound'){state.muted=!state.muted;audio.setMuted(state.muted);$('#sound').textContent=state.muted?'Sound off':'Sound on';return;}if(name==='pause'){ffRate=1;if(state.screen==='driving')show('paused');else if(state.screen==='paused')show('driving');audio.setDrive(0,false);return;}if(name==='ff'){if(state.screen==='driving'){ffRate=ffRate===1?2:ffRate===2?4:1;toast(ffRate>1?`Fast-forward ${ffRate}×`:'Fast-forward off · 1×');}return;}if(state.screen!=='driving'||['free','control'].includes(state.mode))return;
- switch(name){case'go':if(mobile&&!state.speedSetting){state.speedSetting=30;$('#speed-control').value=30;$('#target-speed').value=30;}if(state.crashed){action('recover');return;}if(tractionLocked({...state,park:false})){toast('Close doors before departure / 請先關門');return;}state.guide=true;state.park=false;state.mobileBrake=false;state.cruise=true;break;
+function action(name){if(name==='camera'&&state.avatar==='ride'){rideView();return;}if(name==='camera'&&state.mode!=='free'){state.cam=(state.cam+1)%CAMERAS.length;resetOrbit();firstCamera=true;shadowForce=true;toast(CAMERAS[state.cam]);return;}if(name==='sound'){state.muted=!state.muted;audio.setMuted(state.muted);return;}if(name==='pause'){ffRate=1;if(state.screen==='driving')show('paused');else if(state.screen==='paused')show('driving');audio.setDrive(0,false);return;}if(name==='ff'){if(state.screen==='driving'){ffRate=ffRate===1?2:ffRate===2?4:1;toast(ffRate>1?`Fast-forward ${ffRate}×`:'Fast-forward off · 1×');}return;}if(state.screen!=='driving'||['free','control'].includes(state.mode))return;
+ switch(name){case'go':if(!state.speedSetting)setDial(mobile||help!=='full'?30:39);if(state.crashed){action('recover');return;}if(tractionLocked({...state,park:false})){toast('Close doors before departure / 請先關門');return;}state.guide=help!=='off';state.park=false;state.mobileBrake=false;state.cruise=help==='full';state.dial=help!=='full';break;
  case'depot':if(nearTinYingTurn()&&state.tinYingDistance===null){
   state.tinYingSelected=!state.tinYingSelected;
   toast(state.tinYingSelected?'Tin Ying access selected · slow to 28 km/h / 已選擇天影路旁支線':'Chung Fu main line selected');
@@ -960,12 +948,12 @@ function action(name){if(name==='camera'&&state.avatar==='ride'){rideView();retu
   poseTinYing();toast('Cab changed · drive back up to the guideway');return;
  }if(state.depotRoute){if(state.depotOutbound)return;vehicle.sections.reverse();vehicle.flipped=!vehicle.flipped;state.depotOutbound=true;state.branchCurve=depotExitCurve(vehicle.sections[0].position,state.depotExitDir||1);state.branchDistance=0;state.park=true;toast('Opposite cab active · choose exit left to Industry Park or right to Nai Wai');return;}const end=journeyTerminus(STOPS,travelDirection()),st=STOPS[end];if(terminalDeparture()&&state.s<terminalTurnMark()-1){toast('Continue to the turnback mark before changing cab');return;}if(Math.abs(state.s-stopTarget(st))>75&&!(end===STOPS.length-1&&state.s>=END_STOP-35)){toast('Change cab at a terminus or inside the depot');return;}audio.cancelAnnouncement();const oldDir=travelDirection();vehicle.sections.reverse();vehicle.flipped=!vehicle.flipped;state.s-=oldDir*21.2;state.returning=oldDir===1;state.direction=travelDirection();state.index=end+state.direction;state.mode='service';document.body.dataset.mode='service';state.phase='approach';state.trip=(state.trip||0)+1;signalObjects.forEach(s=>s.passed=false);state.served=[];state.skipped=[];state.missed=[];state.doorSide=vehicle.flipped?-1:1;state.lat=state.returning?returnOffset(state.s):laneOffset(state.s);state.park=true;state.cruise=false;vehicle.isAI=state.returning;vehicle.posed=false;vehicle.trail=null;poseTram(vehicle,state.s,state.lat,state.returning);makeSchedule();toast('Cab changed · next stop '+STOPS[state.index].name);break;
  case'express':{const st=STOPS[state.index];if(!st||st.terminus)return;if((st.s-state.s)*travelDirection()<90){toast('Choose express before the station fork');return;}state.skipped.push(st.id);state.index+=travelDirection();state.phase='approach';toast(st.name+' bypass selected / 不停站');break;}
- case'stop':if(mobile){state.speedSetting=0;$('#speed-control').value=0;$('#target-speed').value=0;}state.cruise=false;state.mobileBrake=true;break;
+ case'stop':setDial(0);state.cruise=state.dial=false;state.mobileBrake=true;break;
  case'park':if(!state.park&&Math.abs(state.v)>.3)penalty('Emergency brake applied',5);state.park=!state.park;break;
  case'doors':if(Math.abs(state.v)>.05){toast('Stop before opening doors / 請先停車');return;}if(state.ramp>.01){toast('Retract ramp before closing doors / 請收回斜板');return;}state.park=true;if(!state.doorTarget&&STOPS[state.index]?.id==='A10'&&Math.abs(stopTarget(STOPS[state.index])-state.s)<10)state.doorSide=boardingSide(vehicle,STOPS[state.index]);state.doorTarget=1-state.doorTarget;if(!state.doorTarget)audio.announce('doors');audio.playDoors(!!state.doorTarget);
   {const st=STOPS[state.index];if(state.doorTarget&&st&&state.phase==='approach'&&!['explore','turnback'].includes(state.mode)){const e=dockError(st),d=(stopTarget(st)-state.s)*travelDirection();if(!e.valid)toast(Math.abs(d)>=60?'Doors opened away from a platform · close them before driving':e.error>8?`Doors opened ${Math.abs(d).toFixed(1)} m ${d>0?'short of':'past'} the stop mark · close them and move ${d>0?'forward':'back'}`:'Doors opened but not against the platform · close them and realign');}}break;
- case'cruise':state.cruise=!state.cruise;if(state.cruise)state.guide=true;toast(state.cruise?'Cruise on · release the brake; operate doors at each stop':'Cruise off');break;
- case'guide':state.guide=!state.guide;toast(state.guide?'Lane guidance on':'Manual steering / 手動轉向');break;
+ case'cruise':setHelp(HELP[(HELP.indexOf(help)+1)%3]);toast({full:'Full cruise · the computer steers and keeps the speed',speed:'Steering only · you set the speed on the speedometer',off:mobile?'Cruise off · steer with the joystick, set the speed on the speedometer':'Cruise off · A/D steer, W/S or the speedometer for speed'}[help],5);break;
+ case'guide':setHelp(help==='off'?'speed':'off');toast(state.guide?'Lane guidance on':'Manual steering / 手動轉向');break;
  case'side':if(state.door>.01)return;state.doorSide*=-1;toast(state.doorSide===1?'Doors: left platform':'Doors: right platform');break;
  case'ramp':if(state.door<.98||Math.abs(state.v)>.05||!state.park){toast('Ramp needs open doors and parking brake');return;}state.rampTarget=1-state.rampTarget;break;
  case'priority':if(state.mode!=='priority'){toast('Priority requests are available in the request challenge');return;}state.requestAck=true;state.priority=true;toast('Request acknowledged · signal clearance still required');break;
@@ -974,12 +962,12 @@ function action(name){if(name==='camera'&&state.avatar==='ride'){rideView();retu
  }
 }
 const keyActions={Period:'ff',Space:'park',KeyE:'doors',KeyV:'cruise',KeyG:'guide',KeyC:'camera',KeyP:'pause',KeyY:'recover',KeyF:'go',KeyT:'stop',KeyK:'cab',KeyJ:'depot',KeyL:'express',BracketLeft:'depot-left',BracketRight:'depot-right',KeyM:'sound',KeyB:'ramp',KeyQ:'priority',KeyX:'side',KeyZ:'indicator'};
-addEventListener('keydown',e=>{if(!ready&&state.screen!=='menu'||state.screen==='loading')return;if(e.repeat&&['KeyP','Escape','Enter'].includes(e.code))return;const sheet=state.screen==='paused'?pauseSheet:state.screen==='menu'&&homeOpen?homeSheet:null;if(sheet){const field=['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName);if((!field||e.code==='Escape')&&sheet.key(e))return;}if(state.screen==='driving'&&!options.open&&!['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&!e.target.isContentEditable){
+addEventListener('keydown',e=>{if(!ready&&state.screen!=='menu'||state.screen==='loading')return;if(e.repeat&&['KeyP','Escape','Enter'].includes(e.code))return;const sheet=state.screen==='paused'?pauseSheet:state.screen==='menu'&&homeOpen?homeSheet:null;if(sheet){const field=['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName);if((!field||e.code==='Escape')&&sheet.key(e))return;}if(state.screen==='driving'&&!['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&!e.target.isContentEditable){
  if(e.target.closest?.('#car-radio')&&['Space','Enter'].includes(e.code))return;
  if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&['Slash','Comma'].includes(e.code)){
   e.preventDefault();if(!e.repeat)carRadio.step(e.code==='Slash'?'station':'song',e.shiftKey?-1:1);return;
  }
-}if(['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable)return;if(state.screen==='menu'&&e.code!=='KeyT'&&!homeOpen&&homeKey(e))return;if(e.code==='Escape'&&state.avatar==='car'&&(carMouseLook||document.pointerLockElement===canvas)){keys.clear();carMouseLook=false;if(document.pointerLockElement===canvas)document.exitPointerLock();return;}if(e.code==='Escape'&&state.screen==='driving'&&!options.open){e.preventDefault();action('pause');return;}if(e.code==='Escape'){document.exitPointerLock?.();keys.clear();return;}
+}if(['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable)return;if(state.screen==='menu'&&e.code!=='KeyT'&&!homeOpen&&homeKey(e))return;if(e.code==='Escape'&&state.avatar==='car'&&(carMouseLook||document.pointerLockElement===canvas)){keys.clear();carMouseLook=false;if(document.pointerLockElement===canvas)document.exitPointerLock();return;}if(e.code==='Escape'&&state.screen==='driving'){e.preventDefault();action('pause');return;}if(e.code==='Escape'){document.exitPointerLock?.();keys.clear();return;}
  if(state.screen==='driving'&&state.avatar==='car'){
   if(e.repeat)return;
   const actions={KeyR:recoverCar,KeyL:switchLights,KeyH:()=>$('#clean-view').click(),KeyU:()=>$('#clean-view').click(),KeyP:()=>action('pause'),KeyM:()=>action('sound'),Enter:toggleAvatar};
@@ -987,9 +975,9 @@ addEventListener('keydown',e=>{if(!ready&&state.screen!=='menu'||state.screen===
   if(['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight','Space'].includes(e.code)){e.preventDefault();keys.add(e.code);}
   return;
  }
- if(state.screen==='menu'){const pick=document.querySelector(`.option-row button[data-hotkey="${e.key.toUpperCase()}"]`);if(pick){e.preventDefault();pick.click();return;}}if(e.target.tagName==='BUTTON'&&['Space','Enter'].includes(e.code)&&!(e.code==='Enter'&&state.screen==='driving'&&!options.open))return;if(e.code==='Enter'&&state.screen==='driving'&&!options.open)e.preventDefault();if(e.repeat)return;if(e.code==='Comma'){shuffleMusic();return;}const shortcuts={KeyO:'#options-button',KeyI:'#map-button',KeyU:'#clean-view',KeyN:'#night'};if(state.screen==='menu'&&e.code==='KeyM'){$('#menu-music').click();return;}if(state.screen==='driving'&&shortcuts[e.code]){e.preventDefault();$(shortcuts[e.code]).click();return;}if(['paused','complete'].includes(state.screen)&&e.code==='Backspace'){e.preventDefault();$((state.screen==='paused'?'#pause-sheet':'#report')+' .menu-return').click();return;}if(options.open)return;if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='Enter'){if(state.screen==='menu'||state.screen==='complete')startJourney();else if(state.screen==='paused')action('pause');else if(state.screen==='driving'){lockMouse();}}if(e.code==='KeyE'&&state.screen==='driving'&&state.avatar!=='drive'){talk();return;}if(e.code==='KeyX'&&state.screen==='driving'&&state.avatar==='foot'){toggleSit();return;}if(state.screen==='driving'&&state.avatar==='ride'&&(e.code==='KeyX'||e.code==='KeyC')){if(e.code==='KeyX')toggleRideSit();else rideView();return;}if(keyActions[e.code]&&(state.mode!=='free'&&state.avatar==='drive'||['pause','sound','ff'].includes(keyActions[e.code])))action(keyActions[e.code]);if(e.code==='KeyH'&&state.mode!=='free'&&state.avatar==='drive')audio.playHorn(true);});
+ if(state.screen==='menu'){const pick=document.querySelector(`.pick-row button[data-hotkey="${e.key.toUpperCase()}"]`);if(pick){e.preventDefault();pick.click();return;}}if(e.target.tagName==='BUTTON'&&['Space','Enter'].includes(e.code)&&!(e.code==='Enter'&&state.screen==='driving'))return;if(e.code==='Enter'&&state.screen==='driving')e.preventDefault();if(e.repeat)return;if(e.code==='Comma'){shuffleMusic();return;}const shortcuts={KeyO:'#options-button',KeyI:'#line-map',KeyU:'#clean-view',KeyN:'#night'};if(state.screen==='menu'&&e.code==='KeyM'){$('#menu-music').click();return;}if(state.screen==='driving'&&shortcuts[e.code]){e.preventDefault();$(shortcuts[e.code]).click();return;}if(['paused','complete'].includes(state.screen)&&e.code==='Backspace'){e.preventDefault();$((state.screen==='paused'?'#pause-sheet':'#report')+' .menu-return').click();return;}if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='Enter'){if(state.screen==='menu'||state.screen==='complete')startJourney();else if(state.screen==='paused')action('pause');else if(state.screen==='driving'){lockMouse();}}if(e.code==='KeyE'&&state.screen==='driving'&&state.avatar!=='drive'){talk();return;}if(e.code==='KeyX'&&state.screen==='driving'&&state.avatar==='foot'){toggleSit();return;}if(state.screen==='driving'&&state.avatar==='ride'&&(e.code==='KeyX'||e.code==='KeyC')){if(e.code==='KeyX')toggleRideSit();else rideView();return;}if(keyActions[e.code]&&(state.mode!=='free'&&state.avatar==='drive'||['pause','sound','ff'].includes(keyActions[e.code])))action(keyActions[e.code]);if(e.code==='KeyH'&&state.mode!=='free'&&state.avatar==='drive')audio.playHorn(true);});
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyH')audio.playHorn(false);});addEventListener('blur',()=>{releaseStick();keys.clear();audio.playHorn(false);if(state.screen==='driving'&&!window.__sgmts?.proof)action('pause');});
-$('#clean-view').onclick=()=>{const clean=document.body.classList.toggle('clean-view');$('#clean-view').setAttribute('aria-pressed',String(clean));$('#clean-view').setAttribute('aria-label',clean?'Show interface':'Hide interface');$('#clean-view').lastChild.textContent=clean?'Show':'Hide';$('#clean-view').title=clean?'Show interface':'Hide interface';};
+$('#clean-view').onclick=()=>{const b=$('#clean-view'),clean=document.body.classList.toggle('clean-view'),label=clean?'Show interface':'Hide interface';b.setAttribute('aria-pressed',String(clean));b.setAttribute('aria-label',label);b.title=label+' · U';b.innerHTML=ICONS[clean?'show':'hide'];};
 function setUiTheme(theme){document.body.dataset.uiTheme=theme;loadingScreen.setTheme(theme);for(const logo of document.querySelectorAll('.brand-logo,.hm-logo,.pm-logo'))logo.src=logoBase+theme+'.webp';for(const button of document.querySelectorAll('.theme-toggle')){button.textContent=theme==='light'?'☾ Dark theme':'☀ Light theme';button.setAttribute('aria-pressed',String(theme==='dark'));}try{localStorage.setItem('sgmts-ui-theme',theme);}catch{}}
 let savedUiTheme='light';try{if(localStorage.getItem('sgmts-ui-theme')==='dark')savedUiTheme='dark';}catch{}setUiTheme(savedUiTheme);
 document.addEventListener('click',e=>{if(e.target.closest('.theme-toggle'))setUiTheme(document.body.dataset.uiTheme==='light'?'dark':'light');});
@@ -1012,7 +1000,7 @@ function shuffleMusic(){
  const key=['loading','menu'].includes(state.screen)?'menuMusic':'gameMusic',
   current=audio.musicChoice({...state,screen:state.screen==='paused'?'driving':state.screen}).id,
   pool=audio.MUSIC_TRACKS.filter(t=>t.id!==current),next=pool[Math.floor(Math.random()*pool.length)];
- state.muted=false;audio.setMuted(false);$('#sound').textContent='Sound on';state[key]=next.id;
+ state.muted=false;audio.setMuted(false);state[key]=next.id;
  $('#menu-track').value=state.menuMusic;for(const id of ['game-track','journey-track'])$('#'+id).value=state.gameMusic;
  saveMusicChoices();audio.updateMusic(state);audio.initAudio();toast('♫ '+next.title,3);
 }
@@ -1024,17 +1012,17 @@ const buttonKeys={'ff':'.','recover':'Y','go':'F','stop':'T','doors':'E','park':
 for(const b of document.querySelectorAll('[data-action]'))if(buttonKeys[b.dataset.action]){const key=buttonKeys[b.dataset.action];b.title=(b.getAttribute('aria-label')||b.firstChild.textContent).trim()+' · '+key;b.setAttribute('aria-keyshortcuts',key);}
 // One style for every shortcut: the corner badge below (no inline key chips).
 for(const [sel,key] of [['#resume','Enter'],['#pause-sheet .menu-return','⌫'],['#report .menu-return','Enter'],['#begin','Enter']])$(sel).setAttribute('aria-keyshortcuts',key);
-for(const [id,key] of Object.entries({'camera':'C','pause':'P','options-button':'O','map-button':'I','clean-view':'U','night':'N','sound':'M','menu-music':'M'})){$('#'+id).title=($('#'+id).getAttribute('aria-label')||$('#'+id).textContent.trim())+' · '+key;$('#'+id).setAttribute('aria-keyshortcuts',key);}
+for(const [id,key] of Object.entries({'camera':'C','options-button':'P','line-map':'I','clean-view':'U','night':'N','menu-music':'M'})){$('#'+id).title=($('#'+id).getAttribute('aria-label')||$('#'+id).textContent.trim())+' · '+key;$('#'+id).setAttribute('aria-keyshortcuts',key);}
 // Every button shows its keyboard shortcut as a corner badge (CSS ::after on data-hotkey, so it survives label changes).
-{const byAction={...buttonKeys,camera:'C',side:'X',indicator:'Z',pause:'P',sound:'M'},byPad={Enter:'Enter',KeyE:'E',Space:'Space',ControlLeft:'Ctrl'},byId={'close-options':'Esc','menu-music':'M'};
+{const byAction={...buttonKeys,camera:'C',side:'X',indicator:'Z',pause:'P',sound:'M'},byPad={Enter:'Enter',KeyE:'E',Space:'Space',ControlLeft:'Ctrl'},byId={'menu-music':'M'};
  for(const b of document.querySelectorAll('button')){const key=b.getAttribute('aria-keyshortcuts')||byAction[b.dataset.action]||byPad[b.dataset.key]||byId[b.id];if(!key)continue;
   b.dataset.hotkey=key;b.setAttribute('aria-keyshortcuts',key);if(!b.title.includes(' · '))b.title=(b.getAttribute('aria-label')||b.textContent.trim())+' · '+key;if(getComputedStyle(b).position==='static')b.style.position='relative';}}
-$('#begin').onclick=()=>startJourney();$('#resume').onclick=()=>action('pause');$('#pause').onclick=()=>action('pause');$('#camera').onclick=()=>action('camera');$('#sound').onclick=()=>action('sound');document.querySelectorAll('[data-action]').forEach(el=>el.onclick=()=>{action(el.dataset.action);if(el.closest('dialog'))options.close();});document.querySelectorAll('.menu-return').forEach(el=>el.onclick=()=>{keys.clear();state.v=0;audio.setDrive(0,false);audio.cancelAnnouncement();state.s=stopTarget(STOPS[1]);state.lat=5.4;show('menu');});$('#condition').onchange=()=>{state.condition=$('#condition').value;weather();};
+$('#begin').onclick=()=>startJourney();$('#resume').onclick=()=>action('pause');$('#camera').onclick=()=>action('camera');document.querySelectorAll('[data-action]').forEach(el=>el.onclick=()=>{if(state.screen==='paused')action('pause');action(el.dataset.action);el.blur();});document.querySelectorAll('.menu-return').forEach(el=>el.onclick=()=>{keys.clear();state.v=0;audio.setDrive(0,false);audio.cancelAnnouncement();state.s=stopTarget(STOPS[1]);state.lat=5.4;show('menu');});$('#condition').onchange=()=>{state.condition=$('#condition').value;weather();};
 // Opening: title (any key / tap) → chooser. Option buttons drive the hidden selects the rest of the game reads.
 // 'choose' is the home screen with the Journey panel open (Time of day); 'title' is the bare home screen.
 const menuStage=stage=>{$('#menu').dataset.stage=stage;document.body.dataset.menuStage=stage;if(stage==='choose'?homeOpen!=='journey':homeOpen==='journey')homePanel(stage==='choose'?'journey':null);};
-function syncOptions(){$('#spawn-picker').hidden=$('#mode').value!=='free';for(const row of document.querySelectorAll('.option-row')){const sel=$('#'+row.dataset.for);for(const b of row.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.value===sel.value));}}
-for(const row of document.querySelectorAll('.option-row'))for(const b of row.querySelectorAll('button'))b.onclick=()=>{const sel=$('#'+row.dataset.for);sel.value=b.dataset.value;sel.dispatchEvent(new Event('change'));syncOptions();};
+function syncOptions(){$('#spawn-picker').hidden=$('#mode').value!=='free';for(const row of document.querySelectorAll('.pick-row')){const sel=$('#'+row.dataset.for);for(const b of row.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.value===sel.value));}}
+for(const row of document.querySelectorAll('.pick-row'))for(const b of row.querySelectorAll('button'))b.onclick=()=>{const sel=$('#'+row.dataset.for);sel.value=b.dataset.value;sel.dispatchEvent(new Event('change'));syncOptions();};
 // Home menu (cinematic title): ↑/↓ move the highlight, Enter or a tap chooses. Journey setup is the old chooser panel; Esc / Back returns here.
 const homeItems=[...document.querySelectorAll('.hm-menu .mbtn')],HOME_TIPS=['Stop on the mark, then open the doors · 準確停站再開門','Press C to change camera view · 按 C 切換視角','Cruise control holds your speed down the line · 巡航可穩定車速','Rain lengthens braking distance · 雨天煞車距離更長','Press I for the route map · 按 I 查看路線圖'];
 let homeFocus=0,tipIndex=0;
@@ -1058,7 +1046,7 @@ const showTip=()=>{$('#hm-tip').textContent=HOME_TIPS[tipIndex++%HOME_TIPS.lengt
 // A real keyboard: every key the game uses is lit and labelled (orange = driving, green = on foot, blue = interface).
 const KB_ROWS=[
  [['Esc','ui','選單',1.5],['1'],['2'],['3'],['4'],['5'],['6'],['7'],['8'],['9'],['0','ui','視角'],['-','ui','縮'],['=','ui','放']],
- [['Tab',,,1.5],['Q','drive','確認'],['W','drive','油門'],['E','drive','車門'],['R','drive','倒車'],['T','drive','停車'],['Y','drive','復位'],['U','ui','隱藏'],['I','ui','地圖'],['O','ui','選項'],['P','ui','暫停'],['[','drive','左出'],[']','drive','右出']],
+ [['Tab',,,1.5],['Q','drive','確認'],['W','drive','油門'],['E','drive','車門'],['R','drive','倒車'],['T','drive','停車'],['Y','drive','復位'],['U','ui','隱藏'],['I','ui','地圖'],['O','ui','選單'],['P','ui','選單'],['[','drive','左出'],[']','drive','右出']],
  [['Caps',,,1.8],['A','drive','左轉'],['S','drive','煞車'],['D','drive','右轉'],['F','drive','行駛'],['G','drive','導向'],['H','drive','喇叭'],['J','drive','車廠'],['K','drive','換車頭'],['L','drive','跳站'],[';'],["'"]],
  [['Shift',,,2.3],['Z','drive','指示燈'],['X','drive','車門側'],['C','drive','視角'],['V','drive','巡航'],['B','drive','斜板'],['N','ui','夜景'],['M','ui','靜音'],[',','ui','換歌'],['.','drive','快轉']],
  [['Ctrl',,,1.6],['Alt',,,1.2],['Space','drive','駐車',6],['Enter',,,2.2]]];
@@ -1076,8 +1064,7 @@ let volume=1;try{volume=Math.max(0,Math.min(1,Number(localStorage.getItem('sgmts
 const row=(zh,en,control)=>{const r=document.createElement('div');r.className='srow';r.innerHTML=`<span class="slabel">${zh}<small>${en}</small></span>`;r.append(control);return r;};
 const seg=(items,current,pick)=>{const w=document.createElement('div');w.className='seg';for(const [value,label] of items){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.value=value;b.onclick=()=>pick(value);w.append(b);}w.sync=()=>{for(const b of w.children)b.classList.toggle('on',b.dataset.value===String(current()));};w.sync();return w;};
 const toggle=(on,flip)=>{const b=document.createElement('button');b.type='button';b.className='sw';b.setAttribute('role','switch');b.onclick=()=>{flip();b.sync();};b.sync=()=>b.setAttribute('aria-checked',String(on()));b.sync();return b;};
-const graphics=seg([['smooth','流暢'],['cinematic','電影']],()=>atmosphere.cinematic?'cinematic':'smooth',v=>{if((v==='cinematic')!==atmosphere.cinematic){setGraphics(v==='cinematic');writeSetting('sgmts-graphics',v);}graphics.sync();});
-const sound=toggle(()=>!state.muted,()=>action('sound')),tipsSwitch=toggle(()=>tipsEnabled,()=>tipsButton.click());
+const sound=toggle(()=>!state.muted,()=>action('sound')),tipsSwitch=toggle(()=>tipsEnabled,()=>setTips(!tipsEnabled));
 const themeSeg=seg([['light','淺色'],['dark','深色']],()=>document.body.dataset.uiTheme,v=>{setUiTheme(v);themeSeg.sync();});
 const vol=Object.assign(document.createElement('input'),{type:'range',min:0,max:100,value:Math.round(volume*100)});vol.setAttribute('aria-label','Volume');vol.oninput=()=>{volume=vol.value/100;audio.setVolume(volume);try{localStorage.setItem('sgmts-volume',String(volume));}catch{}};
 // Sun position: degrees away from the time-of-day preset, remembered between visits. Dragging is cheap; letting go re-bakes reflections.
@@ -1086,14 +1073,29 @@ const sunAz=sunSlider('sgmts-sun-az','Sun direction',-180,180),sunEl=sunSlider('
 atmosphere.setSunShift(Number(sunAz.value),Number(sunEl.value),true);
 const sunReset=Object.assign(document.createElement('button'),{type:'button',textContent:'重設 Reset',onclick:()=>{sunAz.value=sunEl.value=0;sunAz.oninput();sunEl.oninput();sunEl.onchange();}});
 const music=$('#choose-screen .music-picker');music.querySelector('label[for=menu-track]').textContent='選單音樂';music.querySelector('label[for=game-track]').textContent='遊戲音樂';
-panels.settings.append(Object.assign(document.createElement('h2'),{innerHTML:'設定 <small>SETTINGS</small>'}),row('畫質','Graphics',graphics),row('聲音','Sound',sound),row('音量','Volume',vol),music,row('提示','Hints',tipsSwitch),row('介面','Theme',themeSeg),row('太陽方向','Sun direction',sunAz),row('太陽高度','Sun height',sunEl),row('','',sunReset));
+helpSeg=seg([['full','全自動 Full'],['speed','只轉向 Steering only'],['off','關 Off']],()=>help,setHelp);
+const languageSeg=seg([['en','English'],['zh','中文']],language,setLanguage);languageSeg.setAttribute('data-as-is','');onLanguage(()=>{languageSeg.sync();pmCard();stretch();});
+const languageRow=document.createElement('div');languageRow.className='language-row';languageRow.append(row('語言','Language',languageSeg));const stretch=()=>dispatchEvent(new Event('resize'));
+// Everything that is not needed on the move, in four tabs. The vehicle's own controls only mean something during a journey.
+{const pane=(id,...items)=>{const p=document.createElement('div');p.dataset.pane=id;p.className='pane';p.append(...items);return p;};
+ const tabs=document.createElement('div');tabs.className='tabs';tabs.innerHTML='<button type="button" data-tab="drive">駕駛 Driving</button><button type="button" data-tab="sound">聲音 Sound</button><button type="button" data-tab="view">顯示 Display</button><button type="button" data-tab="graphics">畫質 Graphics</button>';
+ const vehicleButtons=$('#buttons'),detail=document.createElement('div');detail.id='service-details';detail.append($('#score-panel'),$('#telemetry'));vehicleButtons.insertAdjacentHTML('beforeend','<button data-action="side">車門側 Door side</button>');
+ const gfxPanel=$('#gfx-panel');gfxPanel.hidden=false;gfxPanel.querySelector('h3').remove();
+ panels.settings.append(Object.assign(document.createElement('h2'),{innerHTML:'設定 <small>SETTINGS</small>'}),languageRow,tabs,
+  pane('drive',row('巡航','Cruise',helpSeg),row('提示','Tips',tipsSwitch),row('班次','Headway',$('#headway')),vehicleButtons,detail),
+  pane('sound',row('聲音','Sound',sound),row('音量','Volume',vol),music,journeyMusic),
+  pane('view',row('介面','Theme',themeSeg),row('時間','Time of day',$('#night')),row('太陽方向','Sun direction',sunAz),row('太陽高度','Sun height',sunEl),row('','',sunReset)),
+  pane('graphics',gfxPanel));
+ $('#top-actions').remove();
+ const open=id=>{for(const b of tabs.children)b.classList.toggle('on',b.dataset.tab===id);for(const p of panels.settings.querySelectorAll('[data-pane]'))p.hidden=p.dataset.pane!==id;if(id==='graphics')gfx.sync();};
+ for(const b of tabs.children)b.onclick=()=>open(b.dataset.tab);open('drive');}
 {const holder=document.createElement('div');holder.hidden=true;holder.append($('#menu-music'),...document.querySelectorAll('#choose-screen .launch button:not(#begin):not(#choose-back):not(#menu-music)'));$('#choose-screen').append(holder);}
 panels.journey=document.createElement('section');panels.journey.className='panel-sheet journey';panels.journey.append(Object.assign(document.createElement('h2'),{innerHTML:'駕駛班次 <small>SGMTS DRIVE</small>'}),$('#choose-screen .panel'));parkPanels();
-const refreshSettings=()=>{graphics.sync();sound.sync();tipsSwitch.sync();themeSeg.sync();};
+const refreshSettings=()=>{gfx.sync();sound.sync();tipsSwitch.sync();themeSeg.sync();};
 
 // ── Menu sheets: the pause menu and the title's panels share one layout and one keyboard model ──
 // ↑/↓ move, Enter picks, Esc backs out. Inside a panel ↑/↓ walk its controls and Enter changes the highlighted one (←/→ nudge sliders and pickers).
-const SHEET_UNITS='.seg,.sw,select,input[type=range],.option-row button,.tabs button,.launch button';
+const SHEET_UNITS='.seg,.sw,select,input[type=range],.srow>button,.pane #buttons button,.gfx-chips button,.gfx-check input,.gfx-row input[type=checkbox],.pick-row button,.tabs button,.launch button';
 const unitsOf=host=>[...host.querySelectorAll(SHEET_UNITS)].filter(u=>u.getClientRects().length);
 function stepUnit(u,dir,amount=10){
  if(u.matches('select')){u.selectedIndex=(u.selectedIndex+dir+u.options.length)%u.options.length;u.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -1155,16 +1157,16 @@ syncOptions();menuStage('title');
 // No menu scrolls: a sheet that overflows its screen shrinks (--fit) until everything fits. Re-run when content or size changes.
 function fitMenu(root){
  if(!root||root.classList.contains('hidden')||(root.matches('dialog')&&!root.open))return;
- const over=()=>[root,...root.querySelectorAll('.pm-list,.pm-stage,.pm-host,.pm-card,.panel-sheet')].some(n=>n.scrollHeight>n.clientHeight+1||!n.matches('.pm-list')&&n.scrollWidth>n.clientWidth+1);
+ const over=()=>[root,...root.querySelectorAll('.pm-list,.pm-stage,.pm-host,.pm-card,.panel-sheet')].some(n=>n.scrollHeight>n.clientHeight+1||!n.matches('.pm-list')&&n.scrollWidth>n.clientWidth+4);
  let f=1;root.style.setProperty('--fit','1');
  while(over()&&f>.35){f-=.03;root.style.setProperty('--fit',f.toFixed(2));}
 }
-{const roots=['#pause-sheet','#home-sheet','#report','#drive-options'].map($);let queued=false;
+{const roots=['#pause-sheet','#home-sheet','#report'].map($);let queued=false;
  const fitAll=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;roots.forEach(fitMenu);});};
- for(const r of roots){new MutationObserver(fitAll).observe(r,{attributes:true,attributeFilter:['class','open']});if(!r.matches('#drive-options,#report'))new MutationObserver(fitAll).observe(r,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});}
- addEventListener('resize',fitAll);$('#service-details').addEventListener('toggle',fitAll);}
+ for(const r of roots){new MutationObserver(fitAll).observe(r,{attributes:true,attributeFilter:['class','open']});if(!r.matches('#report'))new MutationObserver(fitAll).observe(r,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});}
+ addEventListener('resize',fitAll);}
 // Phones: every label stays on one line, shrinking its font (not below 8 px) until it fits its box.
-const FIT_ONE_LINE='.emblem-top,.press,.option-row b,.option-row small,#menu-music,#begin,#hud-stack #toast,#hud-stack #instruction,#next,#next-distance,#service-label,.cell span,.cell b,#mobile-buttons small';
+const FIT_ONE_LINE='.emblem-top,.press,#menu-music,#begin,#next,#next-distance,#service-label,.cell span,.cell b';
 function fitOneLine(only){if(!mobile)return;for(const e of only instanceof Set?only:document.querySelectorAll(FIT_ONE_LINE)){if(!e.getBoundingClientRect().width)continue;e.style.whiteSpace='nowrap';e.style.removeProperty('font-size');let size=parseFloat(getComputedStyle(e).fontSize);
  const room=()=>{const box=e.matches('#hud-stack *')?innerWidth-24:e.clientWidth;return e.scrollWidth>box+1;};while(room()&&size>8){size-=.5;e.style.setProperty('font-size',size+'px','important');}}}
 if(mobile){addEventListener('resize',()=>requestAnimationFrame(()=>fitOneLine()));new MutationObserver(list=>{const hit=new Set();for(const m of list){const n=m.target.nodeType===3?m.target.parentElement:m.target;const e=n?.closest?.(FIT_ONE_LINE);if(e)hit.add(e);else if(m.type==='attributes'&&m.attributeName!=='class'||n?.id==='menu')hit.add(null);}
@@ -1220,9 +1222,10 @@ function update(dt){state.time+=dt;let onLoop=state.mode==='turnback',p=sample(s
  if(state.depotSelected&&state.s>=DEPOT.s-45&&state.s<DEPOT.s){state.depotRoute=true;state.branchCurve=depotCurve;state.depotOutbound=false;state.branchDistance=0;updateBranch(dt);return;}
  const junctionHold=branchHold(state.s,1,ai);
  let accel=keys.has('KeyW')||keys.has('ArrowUp'),brake=state.mobileBrake||keys.has('KeyS')||keys.has('ArrowDown'),reverse=keys.has('KeyR');
- if(reverse)accel=false;if(accel||brake||reverse)state.cruise=false;
+ if(reverse)accel=false;if(accel||brake||reverse)state.cruise=state.dial=false;
+ if(state.dial&&!state.park){const want=Math.min(state.speedSetting??0,onLoop?12:60)/3.6;accel=state.v<want-.15;brake=state.v>want+.1;}
  const next=STOPS[state.index],target=terminalDeparture()?terminalTurnMark():next?stopTarget(next):LENGTH,limit=40;
- if(state.cruise){let desired=Math.min(speedAhead(state.s),(mobile?Math.min(state.speedSetting??0,onLoop?12:60):onLoop?12:limit-1)/3.6),decel=raining(state.condition)?.72:.95;
+ if(state.cruise){let desired=Math.min(speedAhead(state.s),Math.min(state.speedSetting||limit-1,onLoop?12:60)/3.6),decel=raining(state.condition)?.72:.95;
   if(next&&!['explore','turnback'].includes(state.mode)&&target-state.s>-8)desired=Math.min(desired,Math.sqrt(2*decel*Math.max(0,target-state.s-.15)));
   if(state.tinYingSelected)desired=Math.min(desired,Math.sqrt(64+2*decel*Math.max(0,tinYingJoin-state.s)));
   if(state.depotSelected)desired=Math.min(desired,Math.sqrt(16+2*decel*Math.max(0,DEPOT.s-45-state.s)));
@@ -1239,15 +1242,15 @@ function update(dt){state.time+=dt;let onLoop=state.mode==='turnback',p=sample(s
  const interlock=tractionLocked(state);
  if(!onLoop&&state.v>0&&END_STOP-state.s<state.v*state.v/4+(terminalDeparture()?2:4)){accel=false;brake=true;}
  let force=(accel?1.25/(1+state.pax/700):0)-(state.v>0? .11+.00065*state.v**2:state.v<0?-.11:0)-9.81*Math.sin(Math.atan(p.grade));
- if(brake){if(Math.abs(state.v)>.05)force-=Math.sign(state.v)*(state.cruise?1.6:raining(state.condition)?1.65:2.5);else {force=0;state.v=0;}}
+ if(brake){if(Math.abs(state.v)>.05)force-=Math.sign(state.v)*(state.cruise||state.dial?1.6:raining(state.condition)?1.65:2.5);else {force=0;state.v=0;}}
  if(reverse&&!brake)force-=state.v>.05?2.5:.75;
  if(interlock){state.v=Math.sign(state.v)*Math.max(0,Math.abs(state.v)-2.5*dt);force=0;}else state.v=clamp(state.v+force*dt,-2.5,60/3.6);
  if(v0>0&&state.v<0&&!keys.has('KeyR')&&!accel)state.v=0;
  if(v0<0&&state.v>0&&!accel)state.v=0;
  if(state.mobileBrake&&Math.abs(state.v)<.1){state.v=0;state.park=true;state.mobileBrake=false;}
  state.accel=(state.v-v0)/dt;
- if(mobile)state.guide=true;
- const steer=(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)-(keys.has('KeyD')||keys.has('ArrowRight')?1:0);
+// The stick answers gently near its middle; at speed the wheels turn less, as on the real vehicle.
+ const steer=stick!==null&&ownWheel()?-Math.sign(stickX)*stickX*stickX:(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)-(keys.has('KeyD')||keys.has('ArrowRight')?1:0);
  state.steer=smooth(state.steer,steer,dt*5);if(!steer&&Math.abs(state.steer)<.002)state.steer=0;
  if(onLoop){const base=LOOP.sample(state.loopS),heading=Math.atan2(-base.tx,-base.tz)+state.yaw;let wheel=state.steer*MAX_WHEEL_ANGLE;
   if(state.guide&&!steer)wheel=clamp(Math.atan(6.2/LOOP.radius)-state.yaw*.8-state.lat*.12,-.65,.65);
@@ -1256,13 +1259,15 @@ function update(dt){state.time+=dt;let onLoop=state.mode==='turnback',p=sample(s
   if(Math.abs(state.lat)>1.8){state.lat=clamp(state.lat,-1.8,1.8);state.v=0;state.park=true;}
   if(state.loopS>LOOP.length-1.5&&Math.abs(state.v)<.2){state.loopDone=true;state.score=Math.max(100,800-Math.round(state.time));finish();}
  }else{
-  let wheel=state.steer*MAX_WHEEL_ANGLE,heading=p.heading+state.yaw;
+  let wheel=state.steer*Math.min(MAX_WHEEL_ANGLE,Math.atan(6.2*2/Math.max(1,state.v*state.v))),heading=p.heading+state.yaw;
   // Reversing pursues a lane point behind the cab; aiming ahead while backing would swing the cab round.
   if(state.guide&&!steer){const back=state.v<0?-1:1,ahead=clamp(5+Math.abs(state.v)*.25,5,8),dest=state.s+back*ahead,desired=laneOffset(dest,1,state.skipped||[]),aim=point(dest,desired),here=point(state.s,state.lat),alpha=angleDelta(Math.atan2(-(aim.x-here.x),-(aim.z-here.z)),heading+(back<0?Math.PI:0));wheel=clamp(back*Math.atan2(2*6.2*Math.sin(alpha),ahead),-.65,.65);}
   state.wheelAngle=wheel;const here=point(state.s,state.lat),motion=driveStep(here.x,here.z,heading,state.v/Math.sqrt(1+p.grade*p.grade),wheel,dt);
   state.s=clamp(projectFrame(motion.x,motion.z,state.s),0,END_STOP);
   if(junctionHold!==null&&state.s>junctionHold){state.s=junctionHold;state.v=0;}const r=sample(state.s);state.lat=(motion.x-r.x)*r.lx+(motion.z-r.z)*r.lz;state.yaw=angleDelta(motion.heading,r.heading);
-  const edge=roadSection(state.s);if(state.lat<edge.left+1.35||state.lat>edge.right-1.35){state.lat=clamp(state.lat,edge.left+1.35,edge.right-1.35);state.v=0;state.park=true;state.crashed=true;if(state.time-(state.lastKerb||-10)>4){penalty('Kerb contact · use Recover if stuck',15);state.lastKerb=state.time;}}
+  const edge=roadSection(state.s);if(state.lat<edge.left+1.35||state.lat>edge.right-1.35){state.lat=clamp(state.lat,edge.left+1.35,edge.right-1.35);if(ownWheel()){// steering by hand: it scrapes along the kerb, turned back along it
+    state.yaw*=Math.max(0,1-6*dt);state.v=Math.max(Math.min(state.v,2.2),state.v-5*dt);if(state.time-(state.lastKerb||-10)>5){penalty('Kerb contact · steer away',5);state.lastKerb=state.time;}
+   }else{state.v=0;state.park=true;state.crashed=true;if(state.time-(state.lastKerb||-10)>4){penalty('Kerb contact · use Recover if stuck',15);state.lastKerb=state.time;}}}
   if(terminalDeparture()&&state.s>=terminalTurnMark()-.4&&Math.abs(state.v)<.25){state.v=0;state.park=true;state.cruise=false;}
   if(state.s>=END_STOP-.1||(state.mode==='explore'&&END_STOP-state.s<5&&Math.abs(state.v)<.15)){state.v=0;state.park=true;if(state.mode==='explore')toast('End of line · Change cab to return to Nai Wai');}
  }
@@ -1400,7 +1405,7 @@ function matchFeeds(direct){
  for(const display of vehicle.cabDisplays)display.material.needsUpdate=true;
 }
 let feedTurn=0,cockpitWheel=0,cabGlassKey='',cabSpeedKey='';const UP_Y=new T.Vector3(0,1,0),feedQ=new T.Quaternion(),_feedDir=new T.Vector3(),_feedLeft=new T.Vector3(),_feedPos=new T.Vector3(),_feedAt=new T.Vector3();
-const feedDue=cabSchedule(LITE?6:mobile?9:0);if(LITE){feedCamera.layers.set(MIRROR);feedCamera.far=55;}
+const feedDue=cabSchedule(LITE?6:mobile?9:30);feedCamera.layers.set(MIRROR);if(LITE)feedCamera.far=55;
 const cockpitLive=()=>state.screen==='driving'&&state.cam===1&&state.avatar==='drive'&&state.mode!=='free'&&state.mode!=='control';
 function renderFeed(){
  matchFeeds(!atmosphere.cinematic);
@@ -1415,12 +1420,12 @@ function renderFeed(){
  const previous=renderer.getRenderTarget(),target=feedTargets[i];
  const screens=vehicle.cabDisplays.filter(n=>n.visible&&n.material.map===target.texture);
  for(const screen of screens)screen.visible=false;
- setSplatsVisibleForFeed(true);if(mobile||LITE)kitCity?.userData.details(false);// chosen for the view ahead: hundreds of pieces, none of them in the mirror
+ setSplatsVisibleForFeed(true);kitCity?.userData.details(false);// chosen for the view ahead: hundreds of pieces, none of them in the mirror
  try{renderer.setRenderTarget(target);renderer.render(scene,feedCamera);}
  finally{
   renderer.setRenderTarget(previous);
   for(const screen of screens)screen.visible=true;
-  setSplatsVisibleForFeed(false);if(mobile||LITE)kitCity?.userData.details(true);
+  setSplatsVisibleForFeed(false);kitCity?.userData.details(true);
   renderer.shadowMap.autoUpdate=auto;renderer.shadowMap.needsUpdate=need;
  }
 }
@@ -1472,10 +1477,10 @@ function makeAvatar(){player.group??=streetModel('pedestrian_0');player.group.na
   const access=stationAccess(st,platform,dir),s=clamp(access.end+dir*2,4,LENGTH-4),r=sample(s),lat=platform.side*(roadSection(s).right+2.8),x=r.x+r.lx*lat,z=r.z+r.lz*lat;
   const group=streetModel('cyclist'),b={group,wheels:['bike_wheel_front','bike_wheel_rear'].map(k=>group.getObjectByName(k)),s,lat:1.6,dir:1,v:0,phase:0,parking:{x,z,y:groundAt(x,z,s).y,heading:r.heading},station:st.id};
   const oldRider=group.getObjectByName('seated_rider');oldRider?.removeFromParent();const rider=colleague(GORDON);rider.name='seated_rider';rider.getObjectByName('contact shadow')?.removeFromParent();characterLighting(rider);litPeople.push(rider);group.add(skipWhenHidden(rider));
-  group.name='parked-bike';poseCyclist(b,0);scene.add(group);bikes.push(b);parkBike(b,true);
+  group.name='parked-bike';poseCyclist(b,0);b.stand=standIn(group,{stop:/^seated_rider$/,model:'bike',any:true});scene.add(group);bikes.push(b);parkBike(b,true);
  }
 }
-function parkBike(b,parked){b.group.getObjectByName('seated_rider').visible=!parked;placeBike(b);}
+function parkBike(b,parked){b.group.getObjectByName('seated_rider').visible=!parked;b.stand?.show(parked);placeBike(b);}
 function placeBike(b){if(b.parking){b.group.position.set(b.parking.x,b.parking.y+.035,b.parking.z);b.group.rotation.y=b.parking.heading;return;}const r=cycleSample(b.s);b.group.position.set(r.x+r.lx*b.lat,r.groundY+cycleBridgeHeight(b.s)+.035,r.z+r.lz*b.lat);b.group.rotation.y=r.heading+(b.dir===1?0:Math.PI);}
 
 function resetAvatar(){releaseStick();if(player.liftRide){
@@ -1563,7 +1568,7 @@ function talk(){if(player.liftRide)return;
  if(state.avatar==='foot')player.heading=Math.atan2(player.x-p.g.position.x,player.z-p.g.position.z);
  const pet=p.g.userData.pet;if(pet){const key=pet==='dog'?'woof':pet==='rat'?'squeak':'meow',who=pet==='dog'?'Dog: “汪汪！ · Woof!”':pet==='rat'?'Rat: “吱吱！ · Squeak!”':'Cat: “喵～ · Meow~”';toast(who);bubbles.say(p.g,key,3);return;}
  {const line=passengerLine(p.id,n,{condition:state.condition});toast('Passenger: “'+line+'”');bubbles.say(p.g,['',line],4);}}
-function padLabel(){if(state.avatar==='drive'&&state.mode!=='free'&&stick!==null)releaseStick();
+function padLabel(){if(state.avatar==='drive'&&state.mode!=='free'&&stick!==null&&!ownWheel())releaseStick();
  const key=state.avatar==='foot'?avatarPrompt()[2]:state.avatar,label={drive:'Walk',ride:'Alight',bike:'Park',car:'Get out','car-near':'Drive','bike-near':'Ride','tram-near':nearestTram()===vehicle?'Drive':'Board'}[key]||'Enter';
  const atLift=key==='lift';$('#pad-talk b').textContent=atLift?'↕':'💬';$('#pad-talk small').textContent=atLift?'Lift':'Talk';$('#pad-talk').setAttribute('aria-label',atLift?'Use lift / 乘升降機':'Talk');
  $('#pad-enter small').textContent=label;if(state.avatar==='ride')$('#pad-sit small').textContent=player.ride.seat===null?'Sit':'Stand';$('#pad-up small').textContent=state.mode==='free'?'Up':'Jump';}
@@ -1668,6 +1673,7 @@ function aim(dt){const g=vehicle.sections[0],p=g.position,dir=new T.Vector3(0,0,
  }
  const k=firstCamera||attract.cut||state.mode==='free'||state.avatar!=='drive'||state.cam===1?1:1-Math.exp(-dt*(state.cam===1?18:4));attract.cut=false;if(firstCamera)resetView();camPos.lerp(target,k);look.lerp(focus,k);
  // Chase views never sit behind a wall; the vehicle being followed or ridden is see-through to this test.
+ if(state.screen==='driving'&&state.avatar==='drive'&&state.mode!=='free'&&hudTick%3===0)prepareNear(p.clone().addScaledVector(dir,85),55);
  if(state.screen==='driving'&&!rideInside()&&(state.avatar!=='drive'||state.mode!=='free'&&state.cam===0))camPos.copy(clearView(state.avatar==='drive'?holdPoint(p,dir):look,camPos,state.avatar==='drive'?vehicle.sections:state.avatar==='ride'?player.tram.sections:[],dt,state.avatar==='drive'?dir.clone().multiplyScalar(state.v*1.8):null));
  camera.position.copy(camPos);
  if(corridorWorld&&state.avatar==='drive'&&state.cam===1&&state.screen==='driving'&&state.mode!=='free'){
@@ -1676,7 +1682,7 @@ function aim(dt){const g=vehicle.sections[0],p=g.position,dir=new T.Vector3(0,0,
   look.copy(camPos).addScaledVector(cabLookDirection,60);
  }
  camera.lookAt(look);firstCamera=false;
- const subject=state.screen==='menu'&&attract.subject?attract.subject.sections[0].position:state.mode==='free'?target:state.avatar!=='drive'?focus:p;updateWind(subject);placeSun(subject);}
+ const subject=state.screen==='menu'&&attract.subject?attract.subject.sections[0].position:state.mode==='free'?target:state.avatar!=='drive'?focus:p;placeSun(subject);}
 // Shadow frustum follows the subject along the sun direction, snapped to whole shadow texels so edges do not crawl.
 const lightRotation=new T.Quaternion(),lightInverse=new T.Quaternion(),lightPoint=new T.Vector3(),_sunMat=new T.Matrix4(),_sunZero=new T.Vector3(),_sunUp=new T.Vector3(0,1,0);
 function placeSun(subject){const d=ATMOS.uSunDir.value,texel=(sun.shadow.camera.right-sun.shadow.camera.left)/sun.shadow.mapSize.x;lightRotation.setFromRotationMatrix(_sunMat.lookAt(d,_sunZero,_sunUp));lightInverse.copy(lightRotation).invert();
@@ -1695,22 +1701,55 @@ function updateArrivalBoards(){const second=Math.floor(state.time);if(second===b
  const fleet=ai.filter(a=>a.active).map(a=>a.terminal==='loop'?{s:35,dir:1,dwell:(terminalLength-a.loopDistance)/4}:a.terminal==='reverse'?{s:a.s-21.2,dir:-1,dwell:Math.max(0,8-a.turnTime)}:a);
  if(!noCab()&&!state.depotRoute&&state.mode!=='turnback')fleet.push({s:state.s,dir:travelDirection(),dwell:state.phase==='boarding'?Math.max(1,state.requiredDwell-state.dwell):0});
  const clock=clockText(state.time).slice(0,5);for(const b of arrivalBoards)if(Math.abs(b.st.s-near)<450)drawArrivalBoard(b,{rows:arrivalRows(b.st,b.dir,fleet,4,STOPS),clock,condition:state.condition});}
-function hud(){document.body.dataset.depot=String(!!state.depotRoute);document.body.dataset.avatar=state.avatar;if(mobile)padLabel();drawMinimap();updateCockpit();let st=STOPS[state.index],target=st?stopTarget(st):LENGTH,d=(target-state.s)*travelDirection(),loop=state.mode==='turnback',explore=state.mode==='explore';
- $('#service-label').textContent=state.mode==='free'?'FREE CAMERA · VEHICLE INDEPENDENT':state.returning?'LINE 01 · SOUTHBOUND':'LINE 01 · NORTHBOUND';
- serviceBoard(st,d,loop,explore);const stackKey=[$('#next').textContent,$('#board').hidden,$('#stop-banner').hidden,$('#signal-status').textContent,state.mode,state.avatar,!!state.depotRoute,innerWidth,innerHeight].join('|');if(stackKey!==stackLayoutKey){stackLayoutKey=stackKey;placeStack();}ffButton.lastChild.textContent='Fast '+ffRate+'×';ffButton.classList.toggle('active',ffRate>1);ffButton.classList.toggle('blocked',ffRate===1&&!!ffBlock());// dimmed, never aria-disabled: pressing it while blocked is how the driver learns why.
- if(state.mode==='free'){$('#next').textContent='Free roam / 自由探索';$('#next-distance').textContent=`Ch. ${toChainage(state.freeS).toFixed(0)} m · altitude ${state.freeY.toFixed(0)} m`;$('#signal-status').textContent='Vehicle-independent camera';setHTML($('#telemetry'),`<span>MOVE SPEED <b>${state.freeSpeed.toFixed(0)} m/s</b></span><span>ALTITUDE <b>${state.freeY.toFixed(1)} m</b></span><span>CHAINAGE <b>${toChainage(state.freeS).toFixed(0)} m</b></span><span>BOOST <b>${keys.has('ShiftLeft')||keys.has('ShiftRight')?'ON':'OFF'}</b></span>`);contextualPrompt('WASD move · Shift boost · Space/Ctrl altitude');return;}
+// What turned up for a situation goes again after a while: a touch, a mouse move or a new situation brings it back. Only the button the game is
+// waiting for stays.
+const LINGER=8000,since={},when={};let woken=0;
+const linger=(name,key)=>{if(since[name]!==key){since[name]=key;when[name]=performance.now();}},lingers=name=>performance.now()-Math.max(when[name]??0,woken)<LINGER;
+for(const type of ['pointerdown','pointermove'])addEventListener(type,e=>{if(e.target.closest?.('#joystick,#drive-pad'))return;if(type==='pointerdown'||e.pointerType==='mouse'&&!document.pointerLockElement)woken=performance.now();},{capture:true,passive:true});
+const word=(at,text)=>{const el=typeof at==='string'?$(at):at;text=String(text);if(el.said===text)return;el.said=text;el.textContent=text;};
+// Who drives. full: the computer steers and keeps the speed and the stops. speed: it only steers. off: the driver does both. Kept between visits.
+// state.dial: hold the speed set on the speedometer (speed and off); the pedals W/S let go of it.
+const ownWheel=()=>help==='off'&&state.avatar==='drive'&&state.screen==='driving'&&state.mode!=='free'&&!state.returning&&!state.depotRoute&&state.tinYingDistance===null;
+function setDial(v){state.speedSetting=v;$('#speed-control').value=v;$('#target-speed').value=v;}
+function setHelp(next){
+ help=next;writeSetting('sgmts-cruise',help);state.guide=help!=='off';
+ const rolling=Math.abs(state.v)>.3&&!state.mobileBrake&&!state.park;
+ if(help==='full'){state.cruise=rolling;state.dial=false;if(rolling&&state.speedSetting<20)setDial(30);}
+ else{state.cruise=false;state.dial=rolling;if(rolling)setDial(Math.max(5,Math.round(state.v*3.6)));}// no jump in speed
+ helpSeg?.sync();
+}
+// The situation on the line, for the buttons, the board and the line map (drive-hud.js).
+const canChangeCab=()=>{if(state.tinYingDistance!==null)return state.tinYingDirection===1&&state.tinYingDistance>=TIN_YING_RAMP.turnbackStart;if(['turnback','explore'].includes(state.mode)||state.depotRoute||terminalDeparture()&&state.s<terminalTurnMark()-1)return false;
+ const end=journeyTerminus(STOPS,travelDirection()),past=state.phase==='terminus'||end===STOPS.length-1&&state.s>=END_STOP-35;return past&&(Math.abs(state.s-stopTarget(STOPS[end]))<=75||end===STOPS.length-1&&state.s>=END_STOP-35);};
+function situation(st,d,loop,explore){
+ const ride=state.avatar==='ride',t=ride?player.tram:null,dir=ride?t.dir:travelDirection(),driving=state.avatar==='drive'&&!['free','passenger','control'].includes(state.mode),prev=STOPS[state.index-dir],onLine=!loop&&!state.depotRoute&&state.tinYingDistance===null;
+ const f={driving,crashed:state.crashed,stopped:Math.abs(state.v)<.05,doorsOpen:state.door>.01||state.doorTarget>0,phase:state.phase,d:st&&onLine?d:Infinity,toStop:st&&onLine?(st.s-state.s)*dir:Infinity,terminus:!!st?.terminus||state.index===journeyTerminus(STOPS,dir),
+  behind:prev&&onLine?(state.s-stopTarget(prev,dir))*dir:Infinity,depotAhead:dir===1&&onLine&&!explore?DEPOT.s-45-state.s:null,sideRoad:nearTinYingTurn()&&state.tinYingDistance===null,cabReady:canChangeCab(),inDepot:!!state.depotRoute,fast:ffRate>1,ownHands:help!=='full',
+  passing:STOPS.some(x=>state.skipped.includes(x.id)&&(stopTarget(x,dir)-state.s)*dir>-10&&(stopTarget(x,dir)-state.s)*dir<300)};
+ const want=hudActions(f);linger('act',want.join()+(f.stopped?'|':''));const held=currentPrompt[1]&&currentPrompt[3];
+ for(const b of $('#act-row').children){b.classList.toggle('gone',!lingers('act')&&b.dataset.action!==held);}for(const b of $('#act-row').children){const on=want.includes(b.dataset.action);if(b.hidden===on)b.hidden=!on;b.classList.toggle('active',b.dataset.action==='ff'&&ffRate>1||b.dataset.action==='cruise'&&help==='full'||b.dataset.action==='depot'&&(state.depotSelected||state.tinYingSelected)||b.dataset.action==='doors'&&state.doorTarget>0);}
+ word($('#act-row [data-action="ff"] b'),ffRate>1?'Fast '+ffRate+'×':'Fast');
+ linger('board',ride?[t.stopIndex,t.dwell>0,$('#next-panel').hidden].join():[state.index,boardShown(f),f.phase,Math.abs(f.d)<=30,f.passing].join());$('#next-panel').classList.toggle('gone',!lingers('board'));
+ if(!ride)$('#next-panel').hidden=!boardShown(f)&&!(driving&&(loop||state.tinYingDistance!==null));
+ const s=ride?t.s:driving?state.s:viewS(),marks=STOPS.map(x=>stopTarget(x,dir)),place=linePlace(s,marks),next=ride?(t.terminal?-1:t.stopIndex):driving?Math.max(0,Math.min(STOPS.length-1,state.index)):Math.round(place),left=STOPS[next]?(marks[next]-s)*dir:null;
+ drawLine({stops:STOPS,language:language(),place,dir,next,at:driving?state.phase!=='approach'||left!==null&&Math.abs(left)<8&&f.stopped:ride?t.dwell>0:Math.abs(place-next)<.06,distance:left,skipped:state.skipped});
+}
+function hud(){document.body.dataset.wheel=String(ownWheel());document.body.dataset.depot=String(!!state.depotRoute);document.body.dataset.avatar=state.avatar;if(mobile)padLabel();updateCockpit();let st=STOPS[state.index],target=st?stopTarget(st):LENGTH,d=(target-state.s)*travelDirection(),loop=state.mode==='turnback',explore=state.mode==='explore';
+ word('#service-label',state.mode==='free'?'FREE CAMERA · VEHICLE INDEPENDENT':state.returning?'LINE 01 · SOUTHBOUND':'LINE 01 · NORTHBOUND');
+ serviceBoard(st,d,loop,explore);situation(st,d,loop,explore);
+ if(state.mode==='free'){word('#next','Free roam / 自由探索');word('#next-distance',`Ch. ${toChainage(state.freeS).toFixed(0)} m · altitude ${state.freeY.toFixed(0)} m`);word('#signal-status','Vehicle-independent camera');setHTML($('#telemetry'),`<span>MOVE SPEED <b>${state.freeSpeed.toFixed(0)} m/s</b></span><span>ALTITUDE <b>${state.freeY.toFixed(1)} m</b></span><span>CHAINAGE <b>${toChainage(state.freeS).toFixed(0)} m</b></span><span>BOOST <b>${keys.has('ShiftLeft')||keys.has('ShiftRight')?'ON':'OFF'}</b></span>`);contextualPrompt('WASD move · Shift boost · Space/Ctrl altitude');return;}
  if(state.avatar==='ride'){const t=player.tram,nx=t.terminal?null:STOPS[t.stopIndex],left=nx?(stopTarget(nx,t.dir)-t.s)*t.dir:0;$('#board').hidden=$('#stop-banner').hidden=true;$('#next').hidden=$('#next-distance').hidden=false;
-  $('#service-label').textContent=t.dir===1?'LINE 01 · TO 產業園 INDUSTRY PARK':'LINE 01 · TO 泥圍 NAI WAI';$('#next').textContent=nx?`Next / 下一站 · ${nx.zh} ${nx.name}`:'Terminus turnaround / 終點站掉頭';$('#next-distance').textContent=t.dwell>0?'Doors open / 車門已開':`${Math.max(0,left).toFixed(0)} m · ${Math.round(Math.abs(t.v)*3.6)} km/h`;contextualPrompt(...avatarPrompt());return;}
- $('#speed').textContent=Math.round(Math.abs(state.v)*3.6);$('#limit').textContent=loop?'15':'40';$('#next').textContent=loop?'泥圍 · Terminal loop':explore?'Explore / 全線探索':st?(st.zh===st.name?st.name:`${st.zh} · ${st.name}`):`${STOPS.at(-1).zh} · 終點`;$('#next-distance').textContent=loop?`${Math.max(0,LOOP.length-state.loopS).toFixed(0)} m to complete circuit`:explore?`${Math.max(0,END_STOP-state.s).toFixed(0)} m to end of line · Ch. ${toChainage(state.s).toFixed(0)} m`:`${Math.abs(d).toFixed(0)} m ${d<0?'behind':'ahead'} · Ch. ${toChainage(state.s).toFixed(0)} m`;
+  word('#service-label',t.dir===1?'LINE 01 · TO 產業園 INDUSTRY PARK':'LINE 01 · TO 泥圍 NAI WAI');word('#next',nx?`Next / 下一站 · ${nx.zh} ${nx.name}`:'Terminus turnaround / 終點站掉頭');word('#next-distance',t.dwell>0?'Doors open / 車門已開':`${Math.max(0,left).toFixed(0)} m · ${Math.round(Math.abs(t.v)*3.6)} km/h`);$('#next-panel').hidden=!(t.dwell>0||nx&&left<300);contextualPrompt(...avatarPrompt());return;}
+ drawSpeed({kmh:Math.round(Math.abs(state.v)*3.6),limit:loop?15:40,set:state.cruise||state.dial||mobile?state.speedSetting:0});word('#next',loop?'泥圍 · Terminal loop':explore?'Explore / 全線探索':st?(st.zh===st.name?st.name:`${st.zh} · ${st.name}`):`${STOPS.at(-1).zh} · 終點`);word('#next-distance',loop?`${Math.max(0,LOOP.length-state.loopS).toFixed(0)} m to complete circuit`:explore?`${Math.max(0,END_STOP-state.s).toFixed(0)} m to end of line · Ch. ${toChainage(state.s).toFixed(0)} m`:`${Math.abs(d).toFixed(0)} m ${d<0?'behind':'ahead'} · Ch. ${toChainage(state.s).toFixed(0)} m`);
  if(state.tinYingDistance!==null){
-  $('#next').textContent='天影路旁支線 · Tin Ying access';
-  $('#next-distance').textContent=Math.ceil(Math.max(0,state.tinYingDirection>0?TIN_YING_RAMP.length-state.tinYingDistance-6:state.tinYingDistance))+' m';
+  word('#next','天影路旁支線 · Tin Ying access');
+  word('#next-distance',Math.ceil(Math.max(0,state.tinYingDirection>0?TIN_YING_RAMP.length-state.tinYingDistance-6:state.tinYingDistance))+' m');
  }
- if(state.depotRoute){$('#next').textContent='Depot / 車廠';$('#next-distance').textContent=Math.max(0,(state.branchCurve||depotCurve).getLength()-state.branchDistance).toFixed(0)+(state.depotOutbound?' m to main line':' m into depot');}
- let sig=nextSignal();$('#signal-status').textContent=sig?`${signalAt(sig)==='go'?'● Proceed':'● Prepare to stop'} · ${(sig.s-state.s).toFixed(0)} m`:'● Clear corridor';$('#signal-status').style.color=sig&&signalAt(sig)!=='go'?'#e8b471':'#91c8ad';const crossing=crossers.find(c=>playerYields(c)&&c.s>state.s&&c.s-state.s<150);if(crossing){$('#signal-status').textContent=`Yield to pedestrians · ${(crossing.s-state.s).toFixed(0)} m / 禮讓行人`;$('#signal-status').style.color='#e8b471';}$('#score').textContent=String(state.score).padStart(4,'0');$('#pax').textContent=state.pax+' passengers / 乘客';$('#schedule').textContent=`${clockText(state.time)} · ${state.nextDue?(state.nextDue.left<0?`${Math.round(-state.nextDue.left)} s late`:'On schedule'):'No timetable'}`;
- $('#brake-status').textContent=state.park?'● Parking brake applied':'○ Parking brake released';$('#door-status').textContent=state.door>.01?`● ${state.doorSide===1?'Left':'Right'} doors open`:'○ Doors secured';$('#guide-status').textContent=`${state.guide?'●':'○'} Guidance ${state.guide?'on':'off'} · ${state.cruise?'Cruise on':'Manual power'}`;$('#camera-status').textContent=CAMERAS[state.cam]+' · Mouse look · Scroll ± · 0 reset';setHTML($('#telemetry'),`<span>Battery <b>${state.battery.toFixed(1)}%</b></span><span>${state.power<0?'Regenerative braking':'Traction power'} <b>${Math.abs(state.power||0).toFixed(0)} kW</b></span><span>Gradient <b>${(sample(state.s).grade*100).toFixed(1)}%</b></span><span>Energy recovered <b>${state.regen.toFixed(2)} kWh</b></span>`);
+ if(state.depotRoute){word('#next','Depot / 車廠');word('#next-distance',Math.max(0,(state.branchCurve||depotCurve).getLength()-state.branchDistance).toFixed(0)+(state.depotOutbound?' m to main line':' m into depot'));}
+ let sig=nextSignal();word('#signal-status',sig?`${signalAt(sig)==='go'?'● Proceed':'● Prepare to stop'} · ${(sig.s-state.s).toFixed(0)} m`:'● Clear corridor');$('#signal-status').style.color=sig&&signalAt(sig)!=='go'?'#e8b471':'#91c8ad';const crossing=crossers.find(c=>playerYields(c)&&c.s>state.s&&c.s-state.s<150);if(crossing){word('#signal-status',`Yield to pedestrians · ${(crossing.s-state.s).toFixed(0)} m / 禮讓行人`);$('#signal-status').style.color='#e8b471';}word('#score',String(state.score).padStart(4,'0'));word('#pax',state.pax+' passengers / 乘客');word('#schedule',`${clockText(state.time)} · ${state.nextDue?(state.nextDue.left<0?`${Math.round(-state.nextDue.left)} s late`:'On schedule'):'No timetable'}`);
+ setHTML($('#telemetry'),`<span>Battery <b>${state.battery.toFixed(1)}%</b></span><span>${state.power<0?'Regenerative braking':'Traction power'} <b>${Math.abs(state.power||0).toFixed(0)} kW</b></span><span>Gradient <b>${(sample(state.s).grade*100).toFixed(1)}%</b></span><span>Energy recovered <b>${state.regen.toFixed(2)} kWh</b></span>`);
  contextualPrompt(...(state.avatar!=='drive'?avatarPrompt():coach(st,d,loop,explore)));$('#dwell').classList.toggle('active',state.phase==='boarding');$('#dwell i').style.width=`${Math.min(100,state.dwell/(state.requiredDwell||1)*100)}%`;$('#dwell span').textContent='PASSENGER EXCHANGE';
- document.querySelectorAll('[data-stop]').forEach(el=>{el.classList.toggle('done',state.served.includes(el.dataset.stop));el.classList.toggle('here',st?.id===el.dataset.stop);el.classList.toggle('missed',state.missed.includes(el.dataset.stop));});$('#route-choices [data-action="cruise"]').textContent=state.cruise?'Cruise off':'Cruise on';document.querySelector('[data-action="ramp"]').style.display=state.mode==='access'?'':'none';document.querySelector('[data-action="priority"]').style.display=state.mode==='priority'?'':'none';document.querySelector('[data-action="recover"]').style.display=state.crashed?'':'none';}
+ word($('#act-row [data-action="cruise"] b'),HELP_LABEL[help]);document.querySelector('[data-action="ramp"]').style.display=state.mode==='access'?'':'none';document.querySelector('[data-action="priority"]').style.display=state.mode==='priority'?'':'none';}
 const rainEffect=createRain();
 shelterBridgeRain(rainEffect.material);scene.add(rainEffect);
 let facadeLighting,reflectRoad;
@@ -1776,7 +1815,7 @@ async function boot(){try{let loaded=0;
  // City rebuild 2: buildings are plots cut from the street frontages (src/city/blocks.js). They are planned first, from data
  // alone, so the environment keeps hills and planting off them like any built lot.
  const westTerrain=westernTerrain=buildWestRoute10Terrain(models.get(WEST_ROUTE10_TERRAIN_ASSET).scene,mobile?2:6,{
-  load:file=>loader.loadAsync(modelUrl(file)),register:root=>{applySatelliteImagery(satelliteVisible,root);addSolidRoot(root);shadowForce=true;}
+  load:file=>loader.loadAsync(modelUrl(file)),register:root=>{applySatelliteImagery(satelliteVisible,root);addSolidRoot(root);{const land=[];root.traverse(m=>{if(m.isMesh)land.push(m);});for(const m of land)cutUp(m,480);}shadowForce=true;}
  });
  await breathe();
  const districts=[
@@ -1974,7 +2013,7 @@ async function boot(){try{let loaded=0;
  const kitSites=cityBlocks.map(p=>({id:p.id,shellOnly:corridorWorld&&driveDistance(...p.c,Math.hypot(p.w,p.d)*.5)>215,poly:p.poly.map(([x,z])=>({x,z})),edges:p.roles.map(role=>({role})),yaw:p.yaw,y:p.y-.15,modern:p.type,seed:p.seed}));// kit ground floor (y 0.15) on the plinth
  driveStats.shells=kitSites.filter(p=>p.shellOnly).length;
  await breathe();
- kitCity=renderModernBuildings(kitSites,{near:LITE?-1e9:mobile?180:320,staticCity:true});scene.add(kitCity);await kitCity.userData.ready;
+ kitCity=renderModernBuildings(kitSites,{near:LITE?-1e9:mobile?180:200,staticCity:true});scene.add(kitCity);await kitCity.userData.ready;
  // Every plot stands on a paved plinth flush with its street's footway, with a forecourt out to the footway (blocks.js
  // plotPaving): hardscape runs unbroken from the kerb to the building, and no building stands in grass.
  let plotPavingMesh=null;{const {pos,idx}=plotPaving(cityBlocks,[...cityBlocks.roads,...corridorFrontage.edges]),geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();
@@ -1985,8 +2024,6 @@ async function boot(){try{let loaded=0;
  // The City plan overlay (parcels, footprints, paving) stays available for checking at ?debug=city; the ⚙ Graphics button took its place.
  if(new URLSearchParams(location.search).get('debug')==='city'){const warnings=cityDiagnostics(lots,furniture);planOverlay=cityOverlay(lots,lotGroup.userData.cityPlan,renderedGround);scene.add(planOverlay);if(warnings.length)console.warn('City plan:\n'+warnings.join('\n'));}
  await breathe();
- const gfxButton=document.createElement('button');gfxButton.id='graphics-button';gfxButton.innerHTML='<b>⚙</b><small>Graphics</small>';gfxButton.setAttribute('aria-label','Graphics settings');gfxButton.setAttribute('aria-pressed','false');$('#edge-tools').append(gfxButton);
- gfxButton.onclick=()=>{gfxButton.blur();gfxButton.setAttribute('aria-pressed',String(gfx.toggle()));};
  await breathe();
  environment.nightMaterials.push(...lotNightMaterials());renderer.localClippingEnabled=true;railway=createRailway(scene,models.get('tuen-ma-train.glb').scene);
  await breathe();
@@ -2177,8 +2214,10 @@ async function boot(){try{let loaded=0;
  await breathe();
  facadeLighting=lightWindows(scene);
  await breathe();
+ if(corridorWorld&&!captureWorld)joinStill(scene);
+ await breathe();
  if(corridorWorld&&!captureWorld){// what cannot be seen from the tram's routes is not drawn
-  const skip=new Set([sky,atmosphere.night,atmosphere.clouds,windParticles,rainEffect,...environment.groups,leafTrees?.root,lawn?.root]);// the sky goes with the camera; one sees between leaves
+  const skip=new Set([sky,atmosphere.night,atmosphere.clouds,rainEffect,...environment.groups,leafTrees?.root,lawn?.root]);// the sky goes with the camera; one sees between leaves
   const seen=baked('seen from the line',()=>{
    if(!startupParams.has('bake'))return null;
    const route=(length,sample)=>({length,at:s=>{const q=sample(s);return {...q,y:q.y??renderedGround(q.x,q.z)};}}),branch=c=>{const L=c.getLength();return route(L,s=>{const q=c.getPointAt(Math.min(1,s/L)),t=c.getTangentAt(Math.min(1,s/L));return {x:q.x,z:q.z,tx:t.x,tz:t.z};});};
@@ -2197,19 +2236,20 @@ async function boot(){try{let loaded=0;
   });
  }
  await breathe();
- collectSolids(scene,[sky,windParticles,rainEffect,player.group,...[...walkerObjects,...crossers,...plazaPeople,...joggers,...cyclists,...bikes,...scooters,...cityWalkers,...dogs,...cats()].map(a=>a.group),...dogs.map(d=>d.leash)]);resetStreetLife();state.s=stopTarget(STOPS[1]);state.lat=5.4;poseTram(vehicle,state.s,state.lat);environment.update(state.s);weather();tuneShadows();
+ collectSolids(scene,[sky,rainEffect,player.group,...[...walkerObjects,...crossers,...plazaPeople,...joggers,...cyclists,...bikes,...scooters,...cityWalkers,...dogs,...cats()].map(a=>a.group),...dogs.map(d=>d.leash)]);resetStreetLife();state.s=stopTarget(STOPS[1]);state.lat=5.4;poseTram(vehicle,state.s,state.lat);environment.update(state.s);weather();tuneShadows();
  startupStage('build stations, vehicles and service');
  // Render the title's actual camera view behind the film, including its first shader compilation. Someone who has already
  // chosen Begin is waiting on the loader and goes straight on.
  let waiting=state.screen;state.screen='menu';if(LITE)halvePictures(scene);
  const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');if(corridorWorld)markStreet(scene);const lighter=startupParams.has('bake')?await recordShapes(scene):null,outlines=baked('lite shapes',()=>lighter);
- if(LITE){lighterShapes(scene,outlines);copies=nearCopies(scene);mirrorView(scene,vehicle.sections);tallShadows(scene);}farDetail=detailCull(scene,mobile||LITE,sight,LITE?liteReach:undefined);
+ // The full version gets the same savings where they do not show: gentler limits, and the tram and stations as they were made.
+ lighterShapes(scene,outlines,LITE?undefined:/^section_|^kit_|platform|station|^A\d/i);copies=nearCopies(scene,LITE?undefined:fullReach);mirrorView(scene,vehicle.sections,!LITE);tallShadows(scene,LITE?2.4:1);farDetail=detailCull(scene,true,sight,LITE?liteReach:mobile?undefined:fullReach);
  waiting=state.screen;state.screen='menu';
  frame(performance.now());
  state.screen=waiting;
  startupStage('render the menu');
  if(startupParams.has('bake'))window.__bake=takeRecording();
- if(LITE)restHidden(scene);
+ restHidden(scene);
  ready=true;
  finishWorld();
  if(waiting==='menu')loadingScreen.finish();
@@ -2261,8 +2301,8 @@ async function boot(){try{let loaded=0;
 // ponytail: phone GPU budget. People (contact blob under each) and instanced beds (trees, railings, ramp trucks) stop casting into the shadow pass,
 // and the shadow map refreshes every other frame. Phones and slow devices also shed resolution: the governor lowers the pixel ratio while frames stay slow.
 if(mobile)autoFullscreen(()=>toast('Tip · Share ▸ Add to Home Screen for full screen · 加到主畫面可全螢幕',7));
-// Lite: only what stands tall throws a shadow.
-function tallShadows(scene){const box=new T.Box3();scene.traverse(m=>{if(!m.isMesh||!m.castShadow||m.matrixAutoUpdate)return;if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);if(box.max.y-box.min.y<2.4)m.castShadow=false;});}
+// Only what stands tall throws a shadow. Rails, sleepers and wires are long, not tall.
+function tallShadows(scene,least){const box=new T.Box3();scene.traverse(m=>{if(!m.isMesh||!m.castShadow||m.matrixAutoUpdate)return;if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);if(box.max.y-box.min.y<least||/rail(?!ing)|sleeper|wire|kerb|hedge/i.test(m.name))m.castShadow=false;});}
 function tuneShadows(){renderer.shadowMap.autoUpdate=false;scene.traverse(n=>{if(n.isSkinnedMesh||(mobile&&n.isInstancedMesh)||/^railing plate /.test(n.name))n.castShadow=false;
  // Nothing hangs on the characters' bones, yet every view walked all 2,700 of them. Hidden, they still move their figure.
  if(n.isBone&&!n.parent?.isBone){let bare=true;n.traverse(k=>{if(!k.isBone)bare=false;});if(bare)n.visible=false;}});}
@@ -2301,8 +2341,8 @@ function draw(now){
  const autoFar=captureWorld?3500:6000;// the whole city, always: a nearer limit, or one that moves with the load, slices towers into view
  const far=gfx.settings.far==='auto'?autoFar:gfx.settings.far;
  if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
- setView(renderer,camera);environment.update(subjectS,elapsed,camera.position);copies?.update(camera.position);farDetail?.(camera.position,1-.15*governor.shed,raining(state.condition)?600:1900);if(kitCity?.userData.lod)kitCity.userData.lod.near=LITE?-1e9/* painted walls only: nothing to pop in */:(mobile?180:320)*(raining(state.condition)?.7:1);// rain hides sooner
- breeze.value=elapsed*1.1;leafTrees?.update(camera);lawn?.update(camera);atmosphere.corners=FX.uFx.value.w*trialAt(camera.position.x,camera.position.z);
+ setView(renderer,camera);environment.update(subjectS,elapsed,camera.position);copies?.update(camera.position);farDetail?.(camera.position,1-.15*governor.shed,raining(state.condition)?600:1900);if(kitCity?.userData.lod)kitCity.userData.lod.near=LITE?-1e9/* painted walls only: nothing to pop in */:(mobile?180:200)*(raining(state.condition)?.7:1);// rain hides sooner
+ breeze.value=elapsed*1.1;leafTrees?.update(camera);lawn?.update(camera);atmosphere.corners=governor.shed>1?0:FX.uFx.value.w*trialAt(camera.position.x,camera.position.z);
  railway.update(state.time,camera);const worldSoundLevel=state.screen==='driving'?1:state.screen==='menu'?.3:0;audio.updateRailwaySound(railway.trains,camera,worldSoundLevel,dt);
  if(state.screen==='driving'&&!LITE)westernTerrain.update(camera.position.x,camera.position.z,now);
  {const cam=camera.position,dist=o=>o?cam.distanceTo(o):1e9,pos=a=>a.group?.visible===false?null:a.group?.position||a.sections?.[0].position;
@@ -2315,7 +2355,7 @@ function draw(now){
   audio.setRoadDrive({active:atWheel,vehicle:c.id,speed:c.v,steer:c.steer,throttle:c.input?.throttle??0,boost:c.input?.boost,handbrake:c.input?.brake,bumps:c.bumps??0,
    listener,traffic:atWheel?cityTraffic.cars.filter(o=>o.piece).map(o=>({ref:o.id,kind:o.kind,x:o.x,y:o.y,z:o.z,v:o.v})):[],
    weather:raining(state.condition)?'rain':'clear',night:dark(state.condition),distance:c.group?cam.distanceTo(c.group.position):8});
-  audio.updateWorldSound({people:[...walkerObjects,...crossers,...plazaPeople,...cyclists,...scooters].map(a=>dist(pos(a))),cars:atWheel?[]:traffic.map(a=>dist(pos(a))),trams:ai.filter(a=>a.active).map(a=>dist(pos(a)))},worldSoundLevel);}lightScene();audio.updateMusic(state);if(state.screen==='driving')carRadio.refresh();if(state.screen==='menu'||options.open){const track=audio.musicStatus().find(t=>t.target>0),choice=state.screen==='menu'?state.menuMusic:state.gameMusic,label=state.muted?'Sound muted':track?.error?'Music unavailable · choose another track':track?.playing?'Now playing: '+track.title:choice==='off'?'Music off':state.screen==='paused'?'Music paused':'Choose music to listen';for(const id of ['music-playing','journey-music-playing'])if($('#'+id).textContent!==label)$('#'+id).textContent=label;const buttonLabel=track?.playing&&!state.muted?'♫ Music on':'♫ Play menu music';if($('#menu-music').textContent!==buttonLabel)$('#menu-music').textContent=buttonLabel;}// ponytail: hide saloon/cab detail beyond 30 m (the third-person camera sits ~40 m back); interiors are unreadable through tinted glass there.
+  audio.updateWorldSound({people:[...walkerObjects,...crossers,...plazaPeople,...cyclists,...scooters].map(a=>dist(pos(a))),cars:atWheel?[]:traffic.map(a=>dist(pos(a))),trams:ai.filter(a=>a.active).map(a=>dist(pos(a)))},worldSoundLevel);}lightScene();audio.updateMusic(state);if(state.screen==='driving')carRadio.refresh();if(state.screen==='menu'||state.screen==='paused'){const track=audio.musicStatus().find(t=>t.target>0),choice=state.screen==='menu'?state.menuMusic:state.gameMusic,label=state.muted?'Sound muted':track?.error?'Music unavailable · choose another track':track?.playing?'Now playing: '+track.title:choice==='off'?'Music off':state.screen==='paused'?'Music paused':'Choose music to listen';for(const id of ['music-playing','journey-music-playing'])if($('#'+id).textContent!==label)$('#'+id).textContent=label;const buttonLabel=track?.playing&&!state.muted?'♫ Music on':'♫ Play menu music';if($('#menu-music').textContent!==buttonLabel)$('#menu-music').textContent=buttonLabel;}// ponytail: hide saloon/cab detail beyond 30 m (the third-person camera sits ~40 m back); interiors are unreadable through tinted glass there.
  for(const t of [vehicle,...ai,...depotVehicles])t.lod(Math.min(...t.sections.map(g=>g.position.distanceTo(camera.position))));for(const a of depotVehicles)for(const g of a.sections)g.visible=Math.abs(subjectS-DEPOT.s)<450;if(hudTick++%5===0)hud();updateArrivalBoards();updateSaloonScreens();
  if(toastTime>0){toastTime-=dt;if(toastTime<=0)$('#toast').classList.remove('visible');}
  const track=sample(subjectS);
@@ -2326,7 +2366,8 @@ function draw(now){
   rainEffect.userData.time.value=elapsed;
  }
  atmosphere.update(dt,elapsed,renderedGround(look.x,look.z),rainEffect.visible&&cockpitLive());
- {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow&&sun.shadow.intensity){shadowTick++;const interval=LITE?3:mobile?2:(sunMovedSinceShadow?2:4);if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
+ {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow&&sun.shadow.intensity){shadowTick++;// In step with what moves: a tram that has left its own shadow a picture behind crosses it, and its sunlit side blinks.
+  const interval=Math.abs(state.v)>.02||sunMovedSinceShadow||ai.some(a=>a.active&&a.v>.02&&Math.abs(a.s-subjectS)<110)?1:4;if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
   corridorWeather?.track(vehicle.sections);
   if(corridorWorld)updateWet({renderer,scene,camera,s:subjectS,time:elapsed,lamps:environment.lampPositions,signals:environment.signals,sections:vehicle.sections,direct:!atmosphere.cinematic});
   const refreshFeed=feedDue(now,cockpitLive(),state.park&&Math.abs(state.v)<.01&&!state.doorTarget&&state.door===0);
@@ -2346,23 +2387,11 @@ function draw(now){
   });
  }
 }
-addEventListener('resize',()=>{governor.suspend(1);renderer.setSize(innerWidth,innerHeight);atmosphere.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();stackLayoutKey='';if(state.screen==='driving')placeStack();});
+addEventListener('resize',()=>{governor.suspend(1);renderer.setSize(innerWidth,innerHeight);atmosphere.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
 setUiTheme(document.body.dataset.uiTheme);
 window.__sgmts={THREE:T,lite:LITE,pace,get governor(){return governor;},get sight(){return sight;},view:VIEW,wet:WET,effects:setEffects,lanes:{lane:laneOffset,back:returnOffset},get leafTrees(){return leafTrees;},get lawn(){return lawn;},get riders(){return riders;},get parkingLotLife(){return parkingLotLife;},get cityTraffic(){return cityTraffic;},playerCar,get cityPeople(){return cityPeople;},get cityCats(){return cityCats;},dogs,cats,updateRiders,bubbles,solid,crowdPeople,player,fitOneLine,state,atmosphere,STOPS,LENGTH,END_STOP,sample,LOOP,renderer,scene,camera,errors,reset,action,stopTarget,dockError,get ready(){return ready;},get vehicle(){return vehicle;},get manifest(){return manifest;},get signals(){return signalObjects;},get environment(){return environment;},get railway(){return railway;},railwaySoundStatus:audio.railwaySoundStatus,get traffic(){return traffic;},get ai(){return ai;},get crossers(){return crossers;},get cyclists(){return cyclists;},actors,update,terminalStep,terminalLength,weather,lightScene,nextDispatch,get depotVehicles(){return depotVehicles;},get walkers(){return walkerObjects;},get sitters(){return sitters;},get joggers(){return joggers;},get plazaPeople(){return plazaPeople;},seats,toggleSit,player,bikes,toggleAvatar,talk,updateAvatar,orbit,keys,aim,get stations(){return stations;},CAMERAS,signalAt,JUNCTIONS,setCamera:n=>{state.cam=n;resetOrbit();firstCamera=true;shadowForce=true;},pose:()=>poseTram(vehicle,state.s,state.lat),musicStatus:audio.musicStatus,announcementStatus:audio.announcementStatus,announce:audio.announce,proof:false,simulationRate:1,get ff(){return ffRate;},ffBlock,hudOverlaps,coach:()=>{const st=STOPS[state.index];return coach(st,st?(stopTarget(st)-state.s)*travelDirection():0,state.mode==='turnback',state.mode==='explore');},makeSchedule,clockText,NOSE,laneOffset,roadSection,get plots(){return cityPlotsDrawn;}};
 show('menu');$('#load').classList.add('hidden');
 boot();
-
-function drawMinimap(){const c=$('#minimap');if(c.height!==190)c.height=190;drawNearbyMap(c.getContext('2d'));}
-
-function directionMarker(x,a,b,angle,color,size=6){x.save();x.translate(a,b);x.rotate(angle);x.fillStyle=color;x.strokeStyle='#0b0f12';x.lineWidth=1;x.beginPath();x.moveTo(0,-size);x.lineTo(size*.7,size);x.lineTo(0,size*.5);x.lineTo(-size*.7,size);x.closePath();x.fill();x.stroke();x.restore();}
-const MINIMAP_CORRIDOR=Array.from({length:Math.floor(LENGTH/10)+1},(_,i)=>{const p=sample(Math.min(i*10,LENGTH));return [p.x,p.z];});
-const MINIMAP_DEPOT=Array.from({length:31},(_,i)=>{const p=depotCurve.getPointAt(i/30);return [p.x,p.z];});
-const MINIMAP_DEPOT_END=MINIMAP_DEPOT[MINIMAP_DEPOT.length-1];
-const MINIMAP_STOPS=STOPS.map(st=>{const p=sample(st.s);return {zh:st.zh,x:p.x,z:p.z};});
-function drawNearbyMap(x){const g=state.avatar!=='drive'?player:state.mode==='free'?{x:state.freeX,z:state.freeZ}:vehicle?.sections[0].position||sample(state.s),scale=.14,map=p=>[95+(p.x-g.x)*scale,92+(p.z-g.z)*scale];x.clearRect(0,0,190,190);x.fillStyle='#12171bed';x.fillRect(0,0,190,190);x.strokeStyle='#bbd0c5';x.lineWidth=4;if(riverMap.length){x.strokeStyle='#527e9d';x.beginPath();riverMap.forEach((p,i)=>i?x.lineTo(...map(p)):x.moveTo(...map(p)));x.closePath();x.fillStyle='#527e9d';x.fill();x.strokeStyle='#bbd0c5';}x.beginPath();for(let i=0;i<MINIMAP_CORRIDOR.length;i++){const [px,pz]=MINIMAP_CORRIDOR[i],mx=95+(px-g.x)*scale,my=92+(pz-g.z)*scale;i?x.lineTo(mx,my):x.moveTo(mx,my);}x.stroke();if(rampMap.length){x.beginPath();rampMap.forEach((p,i)=>x[i?'lineTo':'moveTo'](...map(p)));x.stroke();}x.beginPath();for(let i=0;i<MINIMAP_DEPOT.length;i++){const [px,pz]=MINIMAP_DEPOT[i],mx=95+(px-g.x)*scale,my=92+(pz-g.z)*scale;i?x.lineTo(mx,my):x.moveTo(mx,my);}x.stroke();const dx=95+(MINIMAP_DEPOT_END[0]-g.x)*scale,dy=92+(MINIMAP_DEPOT_END[1]-g.z)*scale;x.fillStyle='#decaf7';x.fillRect(dx-5,dy-5,10,10);x.font='bold 14px sans-serif';x.fillText('Depot',dx+9,dy+5);
- for(const st of MINIMAP_STOPS){const a=95+(st.x-g.x)*scale,b=92+(st.z-g.z)*scale;x.fillStyle='#fff3cc';x.beginPath();x.arc(a,b,4,0,7);x.fill();x.fillText(st.zh,a+9,b+5);}for(const sig of signalObjects){if(sig.underpass)continue;const sp=sig._pt??=sample(sig.centre),[a,b]=map(sp),phase=signalAt(sig);x.fillStyle=phase==='go'?'#5cf397':phase==='amber'?'#ffd05a':'#ff7770';x.fillRect(a-5,b-5,10,10);}
- for(const a of ai)if(a.active){const p=a.sections[0].position,r=sample(a.s);directionMarker(x,...map(p),Math.atan2(r.tx,-r.tz)+(a.dir===1?0:Math.PI),'#51d7ff',5);}const r=sample(state.s);directionMarker(x,...(state.avatar==='drive'?[95,92]:map(vehicle.sections[0].position)),Math.atan2(r.tx,-r.tz)+(state.returning?Math.PI:0),'#ffbf57',8);if(state.avatar!=='drive'){x.fillStyle='#fff';x.strokeStyle='#0b0f12';x.lineWidth=2;x.beginPath();x.arc(95,92,5,0,7);x.fill();x.stroke();}x.fillStyle='#f0f4ec';x.font='12px sans-serif';x.fillText('N ↑',85,20);
-}
 
 function poseTinYing(){
  const dir=state.tinYingDirection;
@@ -2385,7 +2414,7 @@ function poseTinYing(){
 function updateTinYing(dt){
  const dir=state.tinYingDirection,s=state.tinYingDistance,v=state.v;
  const brake=state.mobileBrake||keys.has('KeyS')||keys.has('ArrowDown');
- const go=keys.has('KeyW')||keys.has('ArrowUp')||state.cruise;
+ const go=keys.has('KeyW')||keys.has('ArrowUp')||state.cruise||state.dial;
  const yieldAtTop=dir<0&&ai.some(a=>a.active&&Math.abs(a.s-tinYingJoin)<55);
  const end=dir>0?TIN_YING_RAMP.length-6:yieldAtTop?22:-21.3;
  const remaining=Math.max(0,(end-s)*dir);
@@ -2430,11 +2459,11 @@ function resumeDepotService(){
  makeSchedule();
 }
 function updateBranch(dt){const v0=state.v,braking=state.mobileBrake||keys.has('KeyS')||keys.has('ArrowDown'),manual=keys.has('KeyW')||keys.has('ArrowUp');
- if(manual||braking)state.cruise=false;
- const go=state.cruise||manual,locked=tractionLocked(state),next=STOPS[state.index],limit=40;
+ if(manual||braking)state.cruise=state.dial=false;
+ const go=state.cruise||state.dial||manual,locked=tractionLocked(state),next=STOPS[state.index],limit=40;
  state.door=smooth(state.door,state.doorTarget,dt*2.8);if(Math.abs(state.door-state.doorTarget)<.003)state.door=state.doorTarget;
  state.ramp=smooth(state.ramp,state.rampTarget,dt*1.5);if(Math.abs(state.ramp-state.rampTarget)<.003)state.ramp=state.rampTarget;
- const cap=state.depotRoute?4:Math.min(speedAhead(state.s,-1),(state.cruise?(mobile?Math.min(state.speedSetting??0,60):limit-1):60)/3.6);
+ const cap=state.depotRoute?4:Math.min(speedAhead(state.s,-1),(state.cruise||state.dial?Math.min(state.speedSetting||limit-1,60):60)/3.6);
  state.v=Math.max(0,Math.min(Math.max(cap,state.v),state.v+(locked||braking?-2.5:state.v>cap?-1.6:go?1.1:-.15)*dt));if(braking&&state.v<.1){state.v=0;state.park=true;state.mobileBrake=false;}
 
  if(state.depotRoute){const curve=state.branchCurve||depotCurve;const movement=approachStep(state.branchDistance,state.v,1,state.v,curve.getLength(),dt);state.branchDistance=movement.position;state.v=movement.speed;poseBranch(curve,state.branchDistance);state.s=project(vehicle.sections[0].position.x,vehicle.sections[0].position.z);if(state.branchDistance>=curve.getLength()){if(state.depotOutbound){resumeDepotService();}else{state.v=0;state.park=true;}}}else if(vehicle.terminal==='loop'){vehicle.v=state.v;if(!locked&&!braking)terminalStep(vehicle,dt);state.v=vehicle.v;if(!vehicle.terminal){state.returning=false;vehicle.isAI=false;state.s=35;state.lat=laneOffset(35);state.yaw=0;state.index=0;vehicle.posed=false;}}else{let stop=35;const next=STOPS[state.index];if(next&&state.mode!=='explore')stop=stopTarget(next);for(const sig of signalObjects.filter(s=>!s.underpass)){const line=sig.centre+sig.stop;if(line<=state.s+.03&&signalAt(sig)!=='go')stop=Math.max(stop,line);}stop=Math.max(stop,branchHold(state.s,-1,ai)??-Infinity,followingStop(state.s,-1,ai));for(const c of crossers)if(playerYields(c)&&c.s<state.s)stop=Math.max(stop,c.s+9);const move=approachStep(state.s,state.v,-1,state.v,stop,dt);state.s=move.position;state.v=move.speed;state.lat=returnOffset(state.s);poseTram(vehicle,state.s,state.lat,true,state.door);for(const d of vehicle.doors){d.node.position.copy(d.base);if(d.side===state.doorSide)d.node.position.z+=state.door*.75*(d.node.name.endsWith('_0')?1:-1);}if(state.s<=35.03&&state.mode==='explore'){vehicle.terminal='loop';vehicle.loopDistance=0;vehicle.dir=-1;vehicle.s=35;vehicle.active=true;nextDispatch[1]=0;}}

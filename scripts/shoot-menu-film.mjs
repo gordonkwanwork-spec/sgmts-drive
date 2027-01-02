@@ -8,13 +8,13 @@ const cut=process.argv[2]==='--cut'?process.argv[4]:null,url=process.argv[2]||'h
 if(!cut){
 const browser=await chromium.launch({channel:'chrome',args:['--use-angle=metal','--ignore-gpu-blocklist']}),page=await browser.newPage({viewport:{width:1280,height:720}});
 // The game's frame callback is held back and driven by a clock of exactly 1/30 s a frame.
-await page.addInitScript(()=>{const real=window.requestAnimationFrame.bind(window);window.__held=null;window.__film=false;window.requestAnimationFrame=f=>window.__film?(window.__held=f,0):real(f);});
+await page.addInitScript(()=>{const real=window.requestAnimationFrame.bind(window);window.__held=[];window.__film=false;window.requestAnimationFrame=f=>window.__film?(window.__held.push(f),0):real(f);});
 await page.goto(url);await page.waitForFunction(()=>window.__sgmts?.ready,null,{timeout:120000});await page.waitForTimeout(2500);
-await page.evaluate(()=>{window.__film=true;});await page.waitForFunction(()=>!!window.__held,null,{polling:50});
+await page.evaluate(()=>{window.__film=true;});await page.waitForFunction(()=>window.__held.length>0,null,{polling:50});
 const total=Math.round(seconds*fps);
 for(let i=0;i<total;i+=15){
  const shots=await page.evaluate(async([n])=>{const c=document.querySelector('#viewport canvas'),list=[];window.__clock??=performance.now();
-  for(let i=0;i<n;i++){const f=window.__held;window.__held=null;window.__clock+=1000/30;f(window.__clock);list.push(c.toDataURL('image/jpeg',.93).slice(23));}return list;},[Math.min(15,total-i)]);
+  for(let i=0;i<n;i++){const held=window.__held.splice(0);window.__clock+=1000/30;for(const f of held)f(window.__clock);list.push(c.toDataURL('image/jpeg',.93).slice(23));}return list;},[Math.min(15,total-i)]);
  shots.forEach((b,k)=>fs.writeFileSync(path.join(frames,String(i+k).padStart(5,'0')+'.jpg'),Buffer.from(b,'base64')));
 }
 await browser.close();

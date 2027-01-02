@@ -1,5 +1,7 @@
 import {MUSIC_TRACKS, RADIO_STATIONS, musicChoice, stationById, tuneRadio} from '../music-catalog.js';
 
+import {local} from '../language.js';
+
 const logo = id => import.meta.env.BASE_URL + 'branding/radio/' + id + '.webp';
 const tracks = new Map(MUSIC_TRACKS.map(track => [track.id, track]));
 
@@ -36,7 +38,7 @@ export function createCarRadio(hud, state, play) {
   let lastTrack, lastChoice, lastMuted;
   function refresh() {
     const host = state.mode === 'control' ? document.querySelector('.occ-top') :
-      state.avatar === 'car' || document.body.dataset.town === 'on' ? document.querySelector('#town-bar') : hud;
+      state.avatar === 'car' || document.body.dataset.town === 'on' ? document.querySelector('#town-bar') : hud.querySelector('#hud-tools') || hud;
     if (host && radio.parentNode !== host) {
       radio.open = false;
       host.prepend(radio);
@@ -50,6 +52,7 @@ export function createCarRadio(hud, state, play) {
     else image.removeAttribute('src');
     name.textContent = station?.name || (choice === 'off' ? 'Radio off · 已關閉' : 'Automatic · 自動');
     song.textContent = state.muted ? 'Sound muted · 靜音' : track?.title || 'Choose a station · 選擇電台';
+    radio.querySelector('.car-radio-controls').dataset.now = local(name.textContent) + '\n' + local(song.textContent);
     for (const b of buttons) {
       if (b.dataset.skip === undefined) b.setAttribute('aria-pressed', String((b.dataset.station ?? b.dataset.mode) === choice));
     }

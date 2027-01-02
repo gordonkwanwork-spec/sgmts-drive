@@ -54,8 +54,8 @@ float hkShine(vec2 uv,float id){float r=id<.5?.62:id<2.5?.26:id<3.5?.36:id<4.5?.
 const FITTING=[['#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(.96,.88,.76),vec3(.65,.76,.94),smoothstep(4.,26.,vHkY))*uNight*.18;']];
 const MATS={
  paint:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0}),'paint',{fragment:[['#include <color_fragment>','diffuseColor.rgb=hkFinish(diffuseColor.rgb,vMUv,vAux);'],
-  ['#include <normal_fragment_maps>','normal=fxRelief(normal,hkHeight(vMUv,vAux),uFx.x*fxHere());'],
-  ['#include <roughnessmap_fragment>','roughnessFactor=mix(roughnessFactor,hkShine(vMUv,vAux),uFx.x*fxHere());'],
+  ['#include <normal_fragment_maps>','float fxWall=uFx.x*fxHere();if(fxWall>0.)normal=fxRelief(normal,hkHeight(vMUv,vAux),fxWall);'],
+  ['#include <roughnessmap_fragment>','{float here=uFx.x*fxHere();if(here>0.)roughnessFactor=mix(roughnessFactor,hkShine(vMUv,vAux),here);}/* some ten noises a pixel: only where the trial is */'],
   ['#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(.96,.88,.76),vec3(.65,.76,.94),smoothstep(4.,26.,vHkY))*uNight*.16;']]}),
  detail:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.25}),'detail',{fragment:FITTING}),
  glass:patch(new T.MeshStandardMaterial({vertexColors:true,roughness:.1,metalness:.6}),'glass',{fragment:[['#include <emissivemap_fragment>',
@@ -75,7 +75,7 @@ float hkWin=0.,hkLit=0.,hkTone=.5,hkRelief=0.,hkRough=.9;vec2 hkTilt=vec2(0.);`)
   float hf=hkH(vec2(3.,floor(vSUv.y/vGrid.y))+vMeta.y*vec2(17.3,31.1));
   hkLit=vMeta.x<.5?step(f.lit,vGl.a):vMeta.x<1.5?step(hf,vGl.a):step(.62,fract(vSUv.y/vGrid.y))*step(fract(vSUv.y/vGrid.y),.8);}
  else diffuseColor.rgb*=.92+.16*hkSoft(vSUv*.35);`)
-  .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nfloat fxWall=uFx.x*fxHere();normal=normalize(normal+vec3(hkTilt.x*.05,hkTilt.y*.05,0.)*mix(fxWall*1.6,1.,hkWin));\nnormal=fxRelief(normal,hkRelief,fxWall);').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>'+FX_GLOSS)
+  .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nfloat fxWall=uFx.x*fxHere();normal=normalize(normal+vec3(hkTilt.x*.05,hkTilt.y*.05,0.)*mix(fxWall*1.6,1.,hkWin));\nif(fxWall>0.)normal=fxRelief(normal,hkRelief,fxWall);').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>'+FX_GLOSS)
   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,hkRough,uFx.x*fxHere()),.12,hkWin);')
   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.6,hkWin);')
   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat hkB=fract(vMeta.y*13.);vec3 hkC=hkTone<.25+.5*hkB?mix(vec3(1.,.66,.34),vec3(1.,.84,.6),hkTone*2.):hkTone<.9?vec3(.8,.9,1.):vec3(.62,.78,1.);   /* per-window warm tungsten / neutral / cool LED, mix set per building */\ntotalEmissiveRadiance+=hkC*(.45+.75*fract(hkTone*7.31))*hkLit*hkWin*uNight*.45+diffuseColor.rgb*mix(vec3(.95,.84,.7),vec3(.62,.74,.92),smoothstep(4.,22.,vSUv.y))*uNight*.15*(1.-hkWin*.5);');};

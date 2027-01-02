@@ -48,7 +48,7 @@ function surveyFacade(m,previous,key,night){
     shader.vertexShader='attribute vec4 building;varying vec4 vBuilding;varying vec3 vPlace,vOut;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nvBuilding=building;vPlace=(modelMatrix*vec4(transformed,1.)).xyz;vOut=mat3(modelMatrix)*normal;')
     shader.fragmentShader='uniform float cityNight;varying vec4 vBuilding;varying vec3 vPlace,vOut;float hkWin=0.,hkLit=0.,hkTone=.5,hkRelief=0.,hkRough=.9;\n'+FACADE+shader.fragmentShader.replace('#include <fog_pars_fragment>','#include <fog_pars_fragment>\n'+FX_LIB+FX_RELIEF)
-      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=fxRelief(normal,hkRelief,uFx.x*fxHere());').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>'+FX_GLOSS)
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{float here=uFx.x*fxHere();if(here>0.)normal=fxRelief(normal,hkRelief,here);}').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>'+FX_GLOSS)
       .replace('#include <color_fragment>',`#include <color_fragment>
       vec3 outward=normalize(vOut);
       if(abs(outward.y)<.4&&vBuilding.z>4.){

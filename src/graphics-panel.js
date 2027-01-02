@@ -1,4 +1,4 @@
-// Graphics panel (after the city-rules sandbox's Graphics menu): preset, render scale, sun shadows, draw distance, bloom and the
+// Graphics panel (Menu → Settings → Graphics; after the city-rules sandbox's Graphics menu): preset, render scale, sun shadows, draw distance, bloom and the
 // cinematic pass, plus a performance overlay whose metrics are switched on and off one by one. Settings persist ('sgmts-gfx').
 // "Auto" leaves the adaptive-resolution governor in charge of that setting; a fixed value overrides it.
 import {readSetting,writeSetting} from './settings.js';
@@ -64,5 +64,5 @@ export function createGraphicsPanel(host){
   if(m.gov)lines.push(`Auto quality: scale ${info.govRatio.toFixed(2)}× · shed ${info.shed}/3`);
   stats.textContent=lines.join('\n')||'Choose metrics in Graphics';acc=cpu=n=worst=since=0;}
  sync();host.apply(g);
- return {settings:g,frame,toggle(){panel.hidden=!panel.hidden;if(!panel.hidden)sync();return !panel.hidden;},get open(){return !panel.hidden;}};
+ return {settings:g,frame,sync};
 }

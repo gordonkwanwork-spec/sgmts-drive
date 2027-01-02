@@ -18,4 +18,7 @@ g=createGovernor({min:.9,max:1.75,start:1.5});run(g,16.7,5,5);const before=g.rat
 assert.ok(g.ratio<=before,'probe reverted');
 // Shed recovers once frames are fine for a while.
 g=createGovernor({min:.9,max:.9,start:.9});run(g,30,5,10);assert.ok(g.shed>0);run(g,16.7,5,120);assert.equal(g.shed,0);
+// Waiting for a busy graphics chip looks like JS time: the ratio falls all the same, because that helps.
+g=createGovernor({min:.9,max:1.75,start:1.75});for(let t=0;t<25;){const ms=Math.max(16.7,9+13*(g.ratio/1.75)**2);g.tick(ms,ms-2,ms/1000);t+=ms/1000;}
+assert.ok(g.ratio<1.6&&g.ratio>1&&g.shed===0,'ratio '+g.ratio+' shed '+g.shed);
 console.log('Adaptive resolution: lowers when GPU-bound, sheds when floored or CPU-bound, climbs back, reverts bad probes.');

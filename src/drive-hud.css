@@ -1,0 +1,180 @@
+/* The driving interface (src/drive-hud.js). Smoked glass and white line icons on the moving picture, whatever the menu theme. No backdrop blur: a phone
+   would blur the whole picture behind each piece in every frame. */
+#hud{--smoke:#0a1014a8;--hair:#ffffff26;--ink:#f4f7f8;--dim:#ffffffb0;--line:#ff8a3c;--lit:#aef3ff;--go:#74e6a0;--halt:#ff8577;
+ --gap:max(12px,env(safe-area-inset-left));--gapr:max(12px,env(safe-area-inset-right));--foot:max(14px,env(safe-area-inset-bottom));--top:max(10px,env(safe-area-inset-top));
+ font-family:system-ui,'PingFang HK','Noto Sans HK',Arial,sans-serif;color:var(--ink)}
+#hud [hidden]{display:none!important}
+#hud::before{content:'';position:fixed;inset:0 0 auto;height:84px;pointer-events:none;background:linear-gradient(#05090ca6,#05090c00)}
+body[data-screen=paused] #hud{visibility:hidden}
+
+/* Buttons */
+#hud :is(.hb,.act){position:relative;display:grid;place-items:center;margin:0;padding:0;border:1px solid var(--hair);border-radius:50%;background:var(--smoke);color:var(--ink);box-shadow:none;pointer-events:auto;touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s,transform .1s}
+#hud :is(.hb,.act):hover{background:#1a252ccc}
+#hud :is(.hb,.act):active{transform:scale(.94)}
+#hud :is(.hb,.act,#line-map):focus-visible{outline:2px solid var(--lit);outline-offset:3px}
+#hud .hb{width:44px;height:44px}
+#hud .hb svg{width:21px;height:21px}
+#hud-tools{position:fixed;top:var(--top);right:var(--gapr);display:flex;gap:8px;z-index:11}
+#hud #camera{position:fixed;left:var(--gap);bottom:var(--foot);z-index:9}
+#hud #camera.hidden{display:none}
+
+/* What is of use just now: a row above the lower edge, each with a word on it */
+#act-row{position:fixed;left:50%;bottom:var(--foot);transform:translateX(-50%);display:flex;justify-content:center;gap:8px;z-index:9;pointer-events:none}
+#hud .act{grid-template-columns:auto auto;gap:9px;height:46px;padding:0 17px 0 13px;border-radius:23px;white-space:nowrap;text-align:left;animation:act-in .18s ease-out}
+#hud .act svg{width:20px;height:20px;color:var(--line)}
+#hud .act b{display:block;font-size:13.5px;font-weight:650;line-height:1.15}
+#hud .act small{display:block;font-size:10px;line-height:1.25;color:var(--dim)}
+#hud .act.active{background:#f4f7f8e6;color:#10181d;border-color:transparent}#hud .act.active small{color:#10181da6}#hud .act.active svg{color:#c9530c}
+#hud .act[data-action=recover]{background:#b3372ce6;border-color:#ffb3a8}#hud .act[data-action=recover] svg{color:#fff}
+@keyframes act-in{from{opacity:0;transform:translateY(8px)}}
+/* A tip points at its button */
+#hud button.tip-target{border-color:#ffd35c;animation:tip-ring 1.5s ease-out infinite}
+@keyframes tip-ring{from{box-shadow:0 0 0 0 #ffd35c99}to{box-shadow:0 0 0 13px #ffd35c00}}
+
+/* Speed, Stop, Go */
+#drive-pad{position:fixed;right:var(--gapr);bottom:var(--foot);width:132px;display:grid;grid-template-columns:1fr 1fr;justify-items:center;gap:10px 8px;z-index:9;pointer-events:none}
+#hud #drive-pad .hb{width:58px;height:58px;align-content:center}
+#hud #drive-pad .hb svg{width:24px;height:24px}#hud #drive-pad .hb small{font-size:9.5px;font-weight:650;line-height:1;margin-top:1px;color:var(--dim)}
+#hud [data-action=go] svg{color:var(--go)}#hud [data-action=stop] svg{color:var(--halt)}
+#speedo{--v:0;--l:.66;--t:0;grid-column:1/-1;position:relative;width:132px;padding:9px 12px 7px;border:1px solid var(--hair);border-radius:12px;background:#05090cc9;pointer-events:auto}
+.sp-top{display:flex;align-items:flex-end;justify-content:space-between}
+#speed{width:62px;height:51px;overflow:visible;transform:skewX(-5deg)}#speed path{fill:#ffffff0f}#speed path.on{fill:var(--lit)}
+.over #speed path.on{fill:var(--halt)}
+.sp-side{display:flex;flex-direction:column;align-items:center;gap:5px}.sp-side small{font-size:10px;color:var(--dim)}
+#limit{width:27px;height:27px;display:grid;place-items:center;border:3px solid #e2483a;border-radius:50%;background:#fff;color:#111;font:700 12px/1 system-ui,Arial,sans-serif}
+.sp-bar{position:relative;height:9px;margin-top:8px;background:repeating-linear-gradient(90deg,#ffffff24 0 3px,transparent 3px 5px)}
+.sp-bar i{position:absolute;top:0;bottom:0}.sp-fill{left:0;right:0;background:repeating-linear-gradient(90deg,var(--lit) 0 3px,transparent 3px 5px);clip-path:inset(0 calc(100% - var(--v)*100%) 0 0)}
+.over .sp-fill{background:repeating-linear-gradient(90deg,var(--halt) 0 3px,transparent 3px 5px)}
+.sp-limit{left:calc(var(--l)*100%);width:2px;margin:-2px 0;background:#e2483a}
+.sp-set{display:none;left:calc(var(--t)*100%);width:0;height:0;margin:-6px 0 0 -5px;border:5px solid transparent;border-top:7px solid #ffd35c;bottom:auto!important}.has-set .sp-set{display:block}
+/* The bar also sets the speed to drive at */
+#speed-control{display:block;position:absolute;left:-8px;right:-8px;top:-14px;width:calc(100% + 16px);height:38px;margin:0;opacity:0;touch-action:none;cursor:pointer}
+.sp-target{display:block;margin-top:6px;font:600 10px/1 system-ui,sans-serif;letter-spacing:.08em;color:var(--dim);text-align:center}.sp-target output{color:#ffd35c;font-size:12px}
+
+/* The line map */
+#hud #line-map{position:fixed;top:var(--top);left:var(--gap);right:calc(var(--gapr) + 160px);max-width:860px;height:48px;margin:0;padding:2px 20px 0;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--ink);text-align:left;pointer-events:auto;cursor:pointer;z-index:8;text-shadow:0 1px 3px #000c}
+.lm-line{position:relative;display:block;height:44px;margin:6px 4px 0}
+.lm-rail{position:absolute;top:8px;height:4px;background:var(--line)}
+.lm-rail.past{background:#9aa4a9}
+.lm-rail.now{background:repeating-linear-gradient(90deg,var(--line) 0 8px,#ff8a3c40 8px 13px);background-size:13px 100%;animation:lm-run .7s linear infinite}
+[data-dir="-1"] .lm-rail.now{animation-direction:reverse}
+.lm-dot{position:absolute;top:10px;width:13px;height:13px;margin:-6.500px 0 0 -6.500px;border:3px solid var(--line);border-radius:50%;background:#fff}
+.lm-dot.past{border-color:#9aa4a9;background:#cdd3d6}.lm-dot.skip:not(.next){background:#4b555a}
+.lm-dot.next{animation:lm-blink 1s steps(1) infinite}.lm-dot.now{animation:none;background:var(--line);box-shadow:0 0 0 3px #ffffffd9}
+.lm-dot span{position:absolute;top:14px;left:50%;transform:translateX(-50%);font:600 10.5px/1.2 system-ui,'PingFang HK',sans-serif;white-space:nowrap;color:var(--ink)}[data-language=en] .lm-dot span{width:64px;font-size:9.5px;font-weight:600;line-height:1.12;text-align:center;white-space:normal}
+.lm-dot.past span{color:#ffffff85}.lm-dot.next span{color:#ffc79f}
+.lm-tram{position:absolute;top:10px;width:0;height:0;margin:-13px 0 0 -5px;border:5px solid transparent;border-top:7px solid #fff;filter:drop-shadow(0 1px 1px #000)}
+@keyframes lm-run{to{background-position-x:13px}}@keyframes lm-blink{50%{background:var(--line);border-color:#fff}}
+
+/* The station board: only on the way in and while standing there */
+#hud #next-panel{position:fixed;top:calc(var(--top) + 62px);left:var(--gap);width:224px;padding:9px 11px 8px;border:1px solid var(--hair);border-radius:12px;background:#0a1014bf;pointer-events:none;z-index:7;animation:act-in .18s ease-out}
+#service-label,#signal-status{display:none}
+#hud #next{margin:0;font-size:15px;font-weight:650;line-height:1.3}#next-distance{font-size:12px;color:var(--dim)}
+#hud .gone{opacity:0;pointer-events:none;transition:opacity .35s}
+#stop-banner{display:grid;padding:6px 11px 7px;border-radius:7px;background:#0b4c91;color:#fff;line-height:1.25}#stop-banner b{font-size:16px;letter-spacing:.02em;line-height:1.2}#stop-banner small{font-size:11px;color:#ffd9a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#stop-banner.pass{background:#3d4a52}
+#board{display:grid;gap:5px;margin-top:6px;font-variant-numeric:tabular-nums}
+#board .clock,#board .load{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:var(--dim)}#board .clock b{font-size:13px;color:var(--ink)}#board .load b{color:var(--ink)}
+#board .cells{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cell small{display:block;font-size:9.5px;color:var(--dim);white-space:nowrap}.cell b{display:block;font-size:18px;line-height:1.2;color:var(--lit)}.cell.late b,.cell.late small{color:var(--halt)}
+#mark-cell[data-grade=perfect] b{color:var(--go)}#mark-cell[data-grade=off] b{color:var(--halt)}
+#precision{display:flex;align-items:center;gap:8px}#precision .track{position:relative;flex:1;height:5px;border-radius:3px;background:linear-gradient(90deg,#b8483d 0 10%,#ffffff2e 10% 40%,#e0a93a 40% 47.500%,var(--go) 47.500% 52.500%,#e0a93a 52.500% 60%,#ffffff2e 60% 90%,#b8483d 90%)}
+#precision i{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px #000a}
+#precision-label{min-width:56px;font-size:10px;font-weight:700;text-align:right;color:var(--dim)}#precision-label[data-grade=perfect]{color:var(--go)}#precision-label[data-grade=good]{color:#ffd35c}#precision-label[data-grade=off]{color:var(--halt)}
+
+/* Messages: events under the line map, the next step just above the buttons */
+#hud #toast,#hud #instruction{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100vw - 32px));margin:0;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:10}
+#hud #toast{top:calc(var(--top) + 66px);padding:8px 15px;border-radius:9px;background:#0a1014cc;color:var(--ink);font-size:14px;font-weight:600;line-height:1.35}
+#hud #instruction{bottom:calc(var(--foot) + 60px);max-width:min(560px,calc(100vw - 330px));font-size:13.5px;font-weight:600;line-height:1.35;text-shadow:0 1px 3px #000,0 0 12px #000c}
+#hud #toast.visible,#hud #instruction.prompt-visible{opacity:1}
+body.tips-off #hud #instruction{display:none}
+#dwell{position:fixed;left:50%;bottom:calc(var(--foot) + 52px);transform:translateX(-50%);width:180px;height:3px;border-radius:2px;background:#ffffff33;overflow:hidden;opacity:0;pointer-events:none}#dwell.active{opacity:1}#dwell i{display:block;height:100%;background:var(--go)}#dwell span{display:none}#dwell.hidden{display:none}
+
+/* The radio: a small round button beside the menu; its stations open under it */
+body[data-screen=driving] #hud-tools #car-radio{position:relative;display:block;inset:auto;transform:none;width:44px;height:44px;border:0;border-radius:50%;background:none;box-shadow:none}
+#hud-tools #car-radio summary{display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;border:1px solid var(--hair);border-radius:50%;background:var(--smoke)}
+#hud-tools #car-radio summary img{width:24px;height:24px;border-radius:50%;opacity:.88}#hud-tools #car-radio summary img[hidden]{display:none}
+#hud-tools #car-radio summary img[hidden]+.car-radio-info::before{content:'♫';font-size:18px;color:var(--ink)}
+#hud-tools #car-radio summary img{margin:0}#hud-tools #car-radio summary .car-radio-info{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}#hud-tools #car-radio summary :is(.car-radio-info>*,i){display:none}
+#hud-tools .car-radio-controls{position:absolute;top:52px;right:-52px;width:216px;padding:10px;border:1px solid var(--hair);border-radius:12px;background:#0a1014e6}
+#hud-tools #car-radio[open] .car-radio-controls::before{content:attr(data-now);display:block;margin-bottom:8px;font-size:12px;line-height:1.35;color:var(--ink);white-space:pre-line}
+#hud-tools #car-radio button{min-height:38px;border:1px solid var(--hair);background:#ffffff12;font-size:12px}#hud-tools #car-radio button[aria-pressed=true]{outline:0;border-color:var(--line);background:#ff8a3c33}
+#hud-tools .car-radio-presets img{width:28px;height:28px}
+
+/* Hide: a clean picture. On phones the driving buttons stay, as there are no keys. */
+body.clean-view>:not(#viewport):not(#hud){visibility:hidden!important}
+body.clean-view #hud{visibility:hidden}body.clean-view #hud::before{display:none}
+body.clean-view[data-screen=driving] #clean-view{visibility:visible;opacity:.55}
+html.mobile body.clean-view[data-screen=driving] #hud :is([data-action=go],[data-action=stop],#act-row .act,#camera){visibility:visible}
+body.clean-view[data-screen=driving] #car-radio{visibility:hidden}
+
+/* Walking, riding, flying and road vehicles have their own controls */
+body:is([data-avatar=foot],[data-avatar=bike],[data-avatar=ride],[data-mode=free]) :is(#drive-pad,#act-row,#dwell){display:none!important}
+body:is([data-avatar=foot],[data-avatar=bike],[data-mode=free]) #hud #next-panel{display:none}
+body:is([data-avatar=foot],[data-avatar=bike],[data-avatar=ride],[data-mode=free]) .pane #buttons{display:none}
+body:is([data-town=on],[data-avatar=car])[data-screen=driving] :is(#line-map,#drive-pad,#act-row,#next-panel,#dwell,#camera,#instruction){display:none!important}
+html.mobile body[data-wheel=true] #touch-pad{display:contents!important}html.mobile body[data-wheel=true] #touch-pad button{display:none!important}html.mobile body[data-wheel=true] #joystick{display:block}
+html.mobile body:is([data-wheel=true],[data-mode=free],[data-avatar=foot],[data-avatar=bike],[data-avatar=ride]) #hud #camera{bottom:calc(var(--foot) + 144px)}
+html.mobile body:is([data-mode=free],[data-avatar=foot],[data-avatar=bike],[data-avatar=ride]) #hud #instruction{bottom:calc(var(--foot) + 78px)}
+#hud #touch-pad button{border:1px solid var(--hair);background:var(--smoke)!important;color:var(--ink)!important;box-shadow:none!important}
+#hud #joystick{border:1px solid var(--hair);background:#0a101470;box-shadow:none}#hud #joystick i{background:#ffffffc2;box-shadow:none}
+body:has(#load:not(.hidden)) #hud-tools{display:none}
+
+/* Keyboard letters: computers only, small and inside the button */
+#hud button[data-hotkey]::after{right:-3px;top:-5px;border:0;border-radius:4px;background:#f4f7f8d9;color:#10181d;font:700 9px/1.5 system-ui,sans-serif;min-width:13px;padding:0 3px}
+#hud #line-map[data-hotkey]::after{display:none}
+
+/* Upright phones */
+@media(max-width:560px){
+ #hud #line-map{right:calc(var(--gapr) + 104px);padding:2px 12px 0}.lm-dot{width:10px;height:10px;margin:-5px 0 0 -5px;border-width:2.500px}.lm-rail{top:8.500px;height:3px}
+ .lm-dot span{display:none}.lm-dot.next span{display:block;width:max-content!important;white-space:nowrap!important;font-size:12px!important}.lm-dot.next:nth-of-type(-n+13) span{left:-4px;transform:none}.lm-dot.next:nth-last-of-type(-n+4) span{left:auto;right:-4px;transform:none}
+ #act-row{bottom:calc(var(--foot) + 176px);left:var(--gap);right:var(--gapr);transform:none;flex-wrap:wrap}
+ #hud #instruction{bottom:calc(var(--foot) + 236px);max-width:calc(100vw - 32px)}#dwell{bottom:calc(var(--foot) + 168px)}
+ #hud-tools{display:grid;grid-template-columns:44px 44px}body[data-screen=driving] #hud-tools #car-radio{grid-area:2/2}#hud-tools .car-radio-controls{right:0}
+ #hud #toast{top:calc(var(--top) + 232px)}
+}
+/* Phones on their side */
+@media(max-height:500px) and (orientation:landscape){
+ #hud #next-panel{top:calc(var(--top) + 58px);width:206px;padding:7px 9px 6px}#stop-banner{padding:4px 9px 5px}#stop-banner b{font-size:14.5px}#board{gap:3px;margin-top:4px}.cell b{font-size:16px}
+ #hud #toast{top:calc(var(--top) + 60px);max-width:calc(100vw - 2*236px)}#hud #instruction{max-width:calc(100vw - 2*168px)}
+}
+@media(prefers-reduced-motion:reduce){#hud *{animation:none!important}}
+
+/* Menu → Settings: four tabs */
+.panel-sheet .pane[hidden]{display:none}
+.panel-sheet .tabs{flex-wrap:wrap}.panel-sheet :is(.tabs,.pane) button{margin:0}.panel-sheet .tabs button{min-height:2.7em}
+.pane #buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:.4em;padding:.7em 0;border-bottom:1px solid var(--m-line)}
+.pane :is(#buttons button,#night,#headway,.srow>button:not(.sw)){min-height:2.5em;padding:.45em .9em;border:0;border-radius:3px;background:var(--m-fill2);color:var(--m-ink);font:700 .88em/1.2 system-ui,'PingFang HK',sans-serif;box-shadow:none;cursor:pointer}
+.pane #buttons button.active{background:var(--m-sel);color:var(--m-sel-ink)}
+.pane button[data-hotkey]::after{right:.3em;top:.25em;border:0;background:none;color:var(--m-mute);min-width:0;padding:0}
+#headway{flex:none;width:auto;max-width:70%}
+#headway option{background:var(--m-bg);color:var(--m-ink)}
+.pane #service-details :is(#telemetry,#score-panel){position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:.35em 1.2em;padding:.5em 0 0;font-size:.82em;color:var(--m-mute);text-align:left}
+.pane #service-details small{font:inherit!important;letter-spacing:0!important;color:inherit!important}.pane #service-details b{color:var(--m-ink);margin-left:.35em}
+body[data-screen=menu] .pane :is(#buttons,#service-details){display:none}
+.panel-sheet .pane>.journey-music{display:flex;align-items:center;justify-content:space-between;gap:1em}.panel-sheet .pane .journey-music label{display:block;padding:0}
+.panel-sheet .pane .music-picker label[for=game-track],.panel-sheet .pane #game-track{display:none!important}
+#gfx-panel{font-size:.88em;line-height:1.35}
+#gfx-panel h4{margin:.8em 0 .3em;font-size:.86em;letter-spacing:.08em;color:var(--m-mute)}#gfx-panel h4:first-child{margin-top:.2em}
+@media(min-width:561px){.pm-host #gfx-panel{columns:2;column-gap:2em}#gfx-panel>*{break-inside:avoid}#gfx-panel h4{break-after:avoid}}
+.gfx-chips button{border-radius:3px;border:0;background:var(--m-fill2);opacity:1}.gfx-chips button.active{background:var(--m-sel);color:var(--m-sel-ink)}
+#gfx-panel .gfx-row input[type=range]{width:100%}#gfx-panel .gfx-row label{font-size:1em}
+
+.language-row{margin-bottom:.5em}
+
+/* Journey menu: even tiles, one row each, and a Begin button that stands clear of the browser's full-screen notice */
+.journey .panel>h2{display:block;margin:0 0 .6em!important;font-size:.95em!important;letter-spacing:.02em!important;color:var(--m-mute)!important;opacity:1}
+.pick-row{display:grid;gap:8px;margin:0 0 1.5em}.pick-row.five{grid-template-columns:repeat(5,minmax(0,1fr))}.pick-row.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pick-row button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;min-width:0;height:96px;margin:0!important;padding:16px 4px 6px;border:1px solid var(--m-line);border-radius:10px;background:var(--m-fill);color:var(--m-ink);box-shadow:none;cursor:pointer;text-align:center}
+.pick-row svg{flex:none;width:30px;height:30px}.pick-row b{white-space:normal;font:650 13.5px/1.2 system-ui,'PingFang HK',sans-serif;letter-spacing:0;color:inherit}
+.pick-row button:hover{background:var(--m-fill2)}
+.pick-row button[aria-pressed=true]{background:var(--m-sel);border-color:var(--m-sel);color:var(--m-sel-ink)}.pick-row button[aria-pressed=true] svg{color:var(--m-acc)}
+.pick-row button::after,#begin#begin::after{display:none!important}
+.journey .launch{display:block;margin:0}
+.journey #begin#begin{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;height:84px;margin:0!important;padding:0;border:0;border-radius:12px;background:var(--m-acc)!important;color:#fff!important;box-shadow:none!important}
+.journey #begin#begin b{font:750 22px/1 system-ui,'PingFang HK',sans-serif;letter-spacing:.02em;color:#fff}.journey #begin#begin svg{width:28px;height:28px}
+@media(max-width:560px){
+ .pick-row{gap:6px;margin-bottom:1.2em}.pick-row button{height:88px;padding-top:14px}.pick-row b{font-size:11.5px}.pick-row.five button{padding-inline:1px}
+ #home-sheet .pm-stage:has(.journey){align-self:start}#home-sheet:has(.journey) .pm-list{margin:0}
+}
+@media(max-height:500px) and (orientation:landscape){.pick-row{margin-bottom:.7em}.pick-row button{height:62px;padding-top:8px;gap:4px}.pick-row svg{width:22px;height:22px}.pick-row b{font-size:12px}.journey #begin#begin{height:54px}.journey #begin#begin b{font-size:18px}}
+@media(min-width:561px){.panel-sheet:has(>.language-row){display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:2em}.panel-sheet:has(>.language-row)>*{grid-column:1/-1}.panel-sheet:has(>.language-row)>h2{grid-column:1;margin:0}.panel-sheet>.language-row{grid-column:2;justify-self:end;margin:0}.language-row .srow{border:0;padding:.2em 0}}

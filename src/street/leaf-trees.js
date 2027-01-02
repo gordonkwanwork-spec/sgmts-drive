@@ -85,7 +85,7 @@ function sprays(out,{cards,size,shell,core=0,at=[0,0,0],scale=[1,1,1],seed=8713,
   out.idx.push(o,o+1,o+2,o,o+2,o+3);
  }
  if(core){
-  const body=new T.OctahedronGeometry(core,LITE?0:1),b=body.attributes.position,o=out.pos.length/3;
+  const body=new T.OctahedronGeometry(core,size<=.5||cards<8||LITE?0:1),b=body.attributes.position,o=out.pos.length/3;
   for(let i=0;i<b.count;i++){p.fromBufferAttribute(b,i);n.copy(p).normalize();put(p,n,.5/COLUMNS,.5,-dark);out.idx.push(o+i);}
   body.dispose();
  }

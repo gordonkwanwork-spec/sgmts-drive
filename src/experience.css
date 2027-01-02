@@ -1,121 +1,33 @@
-:root{font-family:Arial,'PingFang HK',sans-serif;color:#f1f0df;background:#202d2c;font-synthesis:none}*{box-sizing:border-box}body{margin:0;overflow:hidden}button,select{font:inherit}button{cursor:pointer;color:inherit;background:#142f2cd9;border:1px solid #c6d4c32b;border-radius:5px;padding:10px 15px;transition:background .2s}button:hover{background:#326153}button:focus-visible,select:focus-visible{outline:3px solid #e9b36e;outline-offset:3px}canvas{display:block}#viewport{position:fixed;inset:0}.hidden{display:none!important}#identity{position:fixed;top:28px;left:32px;display:flex;align-items:center;gap:12px;z-index:5;text-shadow:0 1px 12px #172d29}#identity strong{font-size:19px;letter-spacing:2px}#identity strong span{font-weight:400;opacity:.75}#identity small{font-size:12px;border-left:1px solid #ffffff66;padding-left:15px;letter-spacing:2px}.brand-dot{height:9px;width:9px;background:#ecaa5c;border-radius:50%}#top-actions{position:fixed;right:28px;top:24px;display:flex;gap:7px;z-index:8}#top-actions button{font-size:11px;background:#1d3634bd}.sheet{position:fixed;inset:0;padding:145px 6vw 65px;background:linear-gradient(90deg,#102c2bf2 0%,#142e2ace 29%,#152e2b50 49%,transparent 67%);overflow:auto;z-index:4;pointer-events:none}.sheet>*{pointer-events:auto;max-width:530px}.overline{font-size:11px;letter-spacing:3px;color:#dcb98a}h1{font-size:clamp(40px,4.2vw,66px);letter-spacing:-2.5px;font-weight:500;line-height:1.06;margin:24px 0 20px}h1 em{color:#e9b36e;font-style:normal}.subhead{letter-spacing:3px;font-size:15px;opacity:.9}.intro{font-size:14px;line-height:1.7;color:#c4d0c7;margin:25px 0}.facts{display:flex;gap:30px;margin:25px 0}.facts span{font-size:11px;color:#c3d0c8}.facts b{font-size:26px;color:#f1efde;margin-right:5px;font-weight:400}.choices{display:flex;gap:12px}.choices label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#c1ccc3;flex:1}select{display:block;width:100%;background:#193430;color:#ebe9d9;border:1px solid #6a8072;padding:10px 6px;margin-top:8px;font-size:12px;border-radius:3px}.primary{background:#e4b174;color:#1c3129;border:0;font-weight:600;padding:15px 25px;font-size:16px}.primary:hover{background:#f1c994}.primary span{font-size:12px;margin-left:32px}#begin{margin-top:23px}.note{font-size:10px;color:#adbcaf;margin-top:16px}.sheet details{font-size:11px;color:#bbc9bd;line-height:1.6;margin-top:18px}.sheet summary{cursor:pointer}.sheet details p{max-width:460px}#load{position:fixed;inset:0;z-index:30;background:#132d28;display:block;overflow:auto;text-align:left}#load h1{font-size:38px}#load p{font-size:13px;color:#b8cbbb}.load-track{height:2px;background:#41584c;margin-top:30px;overflow:hidden}.load-track i{display:block;width:40%;height:100%;background:#e0af6f;animation:loading 2s infinite}.failed .load-track{display:none}@keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(350%)}}#hud{pointer-events:none}#next-panel{position:fixed;top:94px;left:32px;background:#12312cd4;border-left:3px solid #e1af6d;padding:17px 23px;min-width:264px;backdrop-filter:blur(10px)}#next-panel small,#score-panel small{font-size:9px;letter-spacing:2px;color:#bdcbbd}#next-panel h2{font-size:23px;margin:9px 0 7px;font-weight:500}#next-distance{font-size:12px;color:#d0d7c6}#signal-status{font-size:11px;margin-top:10px}#score-panel{position:fixed;top:94px;right:32px;text-align:right;text-shadow:0 2px 8px #173629;background:#16382fc4;padding:15px 20px}#score-panel b{display:block;font-size:29px;color:#edbd7e;font-weight:400;margin:5px 0}#score-panel span{display:block;font-size:11px;margin:3px 0;color:#d6dccd}#cluster{position:fixed;left:30px;bottom:94px;background:#102c29e8;backdrop-filter:blur(12px);display:flex;align-items:center;border-top:2px solid #d2ac77;padding:17px 24px;gap:22px}.speed{position:relative;min-width:75px;text-align:center}.speed>b{font-size:56px;line-height:1;font-weight:400;letter-spacing:-3px}.speed>span{font-size:10px;display:block;color:#b6c6b8}#limit{position:absolute;left:66px;top:-5px;border:3px solid #be5e4f;border-radius:50%;background:#e6e7d9;color:#20312b;width:30px;height:30px;display:grid;place-content:center;font-size:12px;font-weight:700}.switches{font-size:10px;line-height:1.9;padding-left:9px;color:#c6d4c6;min-width:165px}.switches span{display:block}#telemetry{position:fixed;right:30px;bottom:104px;display:grid;grid-template-columns:1fr 1fr;gap:15px 20px;background:#112e28df;padding:19px 23px;backdrop-filter:blur(8px)}#telemetry span{font-size:8px;letter-spacing:1px;color:#afc3b4}#telemetry b{display:block;font-size:17px;font-weight:400;letter-spacing:0;color:#e5e9d7;margin-top:4px}#route-strip{position:fixed;bottom:35px;left:50%;transform:translateX(-50%);display:flex;background:#18362bde;padding:13px 18px 9px;gap:28px}#route-strip>div{display:flex;position:relative;flex-direction:column;align-items:center;font-size:9px;gap:7px}#route-strip>div:not(:last-child):after{content:'';position:absolute;background:#526b5d;height:2px;left:13px;top:5px;width:35px}#route-strip i{border:2px solid #92ad98;border-radius:50%;height:12px;width:12px;background:#143526;z-index:1}#route-strip .done i{background:#8eb898}#route-strip .here i{border-color:#ecb26b;background:#ecb26b}#route-strip .missed i{background:#b8614b}#instruction{position:fixed;bottom:211px;left:50%;transform:translateX(-50%);font-size:12px;max-width:560px;text-align:center;padding:10px 22px;background:#142e27e8;border:1px solid #9bb39555;border-radius:4px;backdrop-filter:blur(6px)}#buttons{pointer-events:auto;position:fixed;bottom:35px;left:30px;display:flex;gap:4px}#buttons button{font-size:10px;padding:10px;background:#18362edd}#dwell{position:fixed;bottom:190px;width:330px;left:50%;transform:translateX(-50%);height:4px;background:#33493d;display:none}#dwell.active{display:block}#dwell i{display:block;height:4px;background:#dcbb79}#dwell span{display:block;text-align:center;font-size:8px;letter-spacing:2px;margin-top:8px;color:#c7d4c0}#toast{position:fixed;top:35%;left:50%;transform:translate(-50%,-15px);padding:12px 24px;background:#1d3d2de8;color:#f0d5a4;border:1px solid #bda46b66;z-index:15;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;font-size:13px}#toast.visible{opacity:1;transform:translate(-50%,0)}.modal{position:fixed;inset:0;z-index:20;background:#142b28ef;backdrop-filter:blur(12px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px;overflow:auto}.modal h1{font-size:46px}.modal small{font-size:11px;letter-spacing:3px;color:#d8b17a}.modal button{margin:7px}#report-grade{font-size:72px;color:#e0b16d;margin:5px}#report-data{width:370px;max-width:90vw;margin-bottom:15px}#report-data>div{display:flex;justify-content:space-between;font-size:12px;padding:7px 0;border-bottom:1px solid #d4dfce25}#report-data b{color:#e4c090}#footnote{position:fixed;right:30px;bottom:15px;font-size:8px;letter-spacing:1.5px;color:#c3cec1b5;pointer-events:none}body[data-screen=menu] #top-actions #pause{display:none}@media(max-height:790px){.sheet{padding-top:105px}.sheet h1{font-size:48px;margin:14px 0}.intro{margin:15px 0}.facts{margin:15px 0}.sheet details{margin-top:10px}}@media(max-width:900px){#identity small{display:none}.sheet{padding-left:30px;background:linear-gradient(90deg,#102c2bf5,#142e2a94 80%,transparent)}#identity{left:22px}#top-actions{right:15px}#cluster{left:15px;padding:13px;bottom:100px}.switches{display:none}#next-panel{left:15px;min-width:220px}#score-panel{right:15px}#telemetry{right:15px;bottom:100px;padding:12px;gap:10px}#route-strip{bottom:17px;gap:22px}#buttons{left:15px;bottom:62px}#instruction{bottom:220px;width:70vw;font-size:11px}#footnote{display:none}.facts{gap:20px}.sheet>*{max-width:480px}}
+:root{font-family:Arial,'PingFang HK',sans-serif;color:#f1f0df;background:#202d2c;font-synthesis:none}*{box-sizing:border-box}body{margin:0;overflow:hidden}button,select{font:inherit}button{cursor:pointer;color:inherit;background:#142f2cd9;border:1px solid #c6d4c32b;border-radius:5px;padding:10px 15px;transition:background .2s}button:hover{background:#326153}button:focus-visible,select:focus-visible{outline:3px solid #e9b36e;outline-offset:3px}canvas{display:block}#viewport{position:fixed;inset:0}.hidden{display:none!important}#identity{position:fixed;top:28px;left:32px;display:flex;align-items:center;gap:12px;z-index:5;text-shadow:0 1px 12px #172d29}#identity strong{font-size:19px;letter-spacing:2px}#identity strong span{font-weight:400;opacity:.75}#identity small{font-size:12px;border-left:1px solid #ffffff66;padding-left:15px;letter-spacing:2px}.brand-dot{height:9px;width:9px;background:#ecaa5c;border-radius:50%}.sheet{position:fixed;inset:0;padding:145px 6vw 65px;background:linear-gradient(90deg,#102c2bf2 0%,#142e2ace 29%,#152e2b50 49%,transparent 67%);overflow:auto;z-index:4;pointer-events:none}.sheet>*{pointer-events:auto;max-width:530px}.overline{font-size:11px;letter-spacing:3px;color:#dcb98a}h1{font-size:clamp(40px,4.2vw,66px);letter-spacing:-2.5px;font-weight:500;line-height:1.06;margin:24px 0 20px}h1 em{color:#e9b36e;font-style:normal}.subhead{letter-spacing:3px;font-size:15px;opacity:.9}.intro{font-size:14px;line-height:1.7;color:#c4d0c7;margin:25px 0}.facts{display:flex;gap:30px;margin:25px 0}.facts span{font-size:11px;color:#c3d0c8}.facts b{font-size:26px;color:#f1efde;margin-right:5px;font-weight:400}.choices{display:flex;gap:12px}.choices label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#c1ccc3;flex:1}select{display:block;width:100%;background:#193430;color:#ebe9d9;border:1px solid #6a8072;padding:10px 6px;margin-top:8px;font-size:12px;border-radius:3px}.primary{background:#e4b174;color:#1c3129;border:0;font-weight:600;padding:15px 25px;font-size:16px}.primary:hover{background:#f1c994}.primary span{font-size:12px;margin-left:32px}.note{font-size:10px;color:#adbcaf;margin-top:16px}.sheet details{font-size:11px;color:#bbc9bd;line-height:1.6;margin-top:18px}.sheet summary{cursor:pointer}.sheet details p{max-width:460px}#load{position:fixed;inset:0;z-index:30;background:#132d28;display:block;overflow:auto;text-align:left}#load h1{font-size:38px}#load p{font-size:13px;color:#b8cbbb}.load-track{height:2px;background:#41584c;margin-top:30px;overflow:hidden}.load-track i{display:block;width:40%;height:100%;background:#e0af6f;animation:loading 2s infinite}.failed .load-track{display:none}@keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(350%)}}#hud{pointer-events:none}.modal{position:fixed;inset:0;z-index:20;background:#142b28ef;backdrop-filter:blur(12px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px;overflow:auto}.modal h1{font-size:46px}.modal small{font-size:11px;letter-spacing:3px;color:#d8b17a}.modal button{margin:7px}#report-grade{font-size:72px;color:#e0b16d;margin:5px}#report-data{width:370px;max-width:90vw;margin-bottom:15px}#report-data>div{display:flex;justify-content:space-between;font-size:12px;padding:7px 0;border-bottom:1px solid #d4dfce25}#report-data b{color:#e4c090}#footnote{position:fixed;right:30px;bottom:15px;font-size:8px;letter-spacing:1.5px;color:#c3cec1b5;pointer-events:none}@media(max-height:790px){.sheet{padding-top:105px}.sheet h1{font-size:48px;margin:14px 0}.intro{margin:15px 0}.facts{margin:15px 0}.sheet details{margin-top:10px}}@media(max-width:900px){#identity small{display:none}.sheet{padding-left:30px;background:linear-gradient(90deg,#102c2bf5,#142e2a94 80%,transparent)}#identity{left:22px}#footnote{display:none}.facts{gap:20px}.sheet>*{max-width:480px}}
 
-.operation-control{display:flex;align-items:center;gap:.5rem;color:#f0efdd;font-size:13px;background:#173d35;padding:8px 12px;border-radius:5px}.operation-control select{width:auto;margin:0;padding:6px;background:#264e43;color:#fff;border:1px solid #759b89;border-radius:3px}#top-actions{flex-wrap:wrap} @media(max-width:700px){#top-actions{max-width:70%;gap:4px}.operation-control{padding:4px}#top-actions button{padding:8px}}
-#mobile-buttons{display:none}
+.operation-control{display:flex;align-items:center;gap:.5rem;color:#f0efdd;font-size:13px;background:#173d35;padding:8px 12px;border-radius:5px}.operation-control select{width:auto;margin:0;padding:6px;background:#264e43;color:#fff;border:1px solid #759b89;border-radius:3px} @media(max-width:700px){.operation-control{padding:4px}}
 html.mobile #viewport canvas{touch-action:none}
-html.mobile #buttons,html.mobile #telemetry,html.mobile #score-panel,html.mobile .note,html.mobile .sheet details,html.mobile #camera{display:none!important}
-html.mobile #mobile-buttons{display:flex;position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:12px;right:12px;gap:8px;pointer-events:auto}
-html.mobile #mobile-buttons button{flex:1;min-height:52px;padding:8px 4px;font-size:13px;touch-action:manipulation;background:#173d35}
-html.mobile #mobile-buttons button:first-child{background:#e4b174;color:#17352b}
+html.mobile .note,html.mobile .sheet details{display:none!important}
 html.mobile #identity{top:12px;left:14px;font-size:15px}
-html.mobile #top-actions{top:45px;left:12px;right:12px;max-width:none;justify-content:flex-end;gap:5px}
-html.mobile #top-actions button{min-height:40px;padding:6px 9px}
-html.mobile #next-panel{top:100px;left:12px;padding:10px 12px;min-width:0;max-width:70vw}
-html.mobile #next-panel h2{font-size:18px;margin:5px 0}
-html.mobile #cluster{bottom:82px;left:12px;padding:8px 14px}
-html.mobile .speed>b{font-size:34px}
-html.mobile #route-strip{bottom:84px;left:auto;right:12px;transform:none;gap:13px;padding:10px}
-html.mobile #route-strip>div:not(:last-child):after{width:22px}
-html.mobile #instruction{bottom:145px;width:calc(100vw - 24px);max-width:500px;padding:8px;font-size:11px}
-html.mobile #dwell{bottom:135px;width:60vw}
 html.mobile .sheet{width:100%;padding:100px 20px 25px;overflow:auto;max-height:100dvh}
 html.mobile .sheet h1{font-size:36px}.mobile .choices{flex-direction:column}
 html.mobile .facts{gap:12px;margin:14px 0}.mobile .intro{font-size:12px}
-@media(max-height:500px){html.mobile #identity{display:none}html.mobile #top-actions{top:8px}html.mobile #next-panel{top:8px;max-width:37vw}html.mobile #instruction{bottom:80px;max-width:42vw}html.mobile #route-strip{display:none}html.mobile .sheet{padding-top:20px}html.mobile .sheet .facts,html.mobile .sheet .intro{display:none}}
-#clean-view{position:fixed;right:8px;top:8px;width:30px;height:30px;padding:0;z-index:50;border-radius:50%;background:#16362ba8;color:#fff;font-size:18px}
-body.clean-view>:not(#viewport):not(#clean-view){visibility:hidden!important}
+@media(max-height:500px){html.mobile #identity{display:none}html.mobile .sheet{padding-top:20px}html.mobile .sheet .facts,html.mobile .sheet .intro{display:none}}
 /* Mobile hide keeps Go, Stop, Cruise, Skip station and Camera. */
-html.mobile body.clean-view :is([data-action=go],[data-action=stop],[data-action=doors],[data-action=express],[data-action=cruise],#camera){visibility:visible!important}
 /* Hidden route buttons must leave the column, or the kept ones float mid-screen instead of sitting in the corner above Doors. */
-html.mobile body.clean-view #route-choices button:not([data-action=express],[data-action=cruise]){display:none!important}
-body.clean-view #clean-view{opacity:.45}body.clean-view #clean-view:hover,body.clean-view #clean-view:focus-visible{opacity:1}
-html.mobile #clean-view{width:40px;height:40px;top:3px;right:8px}
-
-#minimap{position:absolute;right:24px;top:32%;width:150px;height:206px;border:1px solid #77998d66;border-radius:8px}#route-choices{position:absolute;left:24px;bottom:185px;display:flex;gap:5px}#route-choices button{padding:8px;font-size:12px}.mobile #minimap{width:92px;height:126px;right:10px;top:31%}.mobile #route-choices{left:10px;bottom:140px;gap:3px}.mobile #route-choices button{font-size:10px;padding:7px}@media(max-height:500px){.mobile #route-choices{bottom:76px}.mobile #minimap{top:80px;width:80px;height:110px}}
-#route-choices{pointer-events:auto;bottom:260px}#route-choices button{min-height:44px}body[data-mode=free] #route-choices{display:none}.mobile #route-choices{bottom:195px}.mobile #route-choices button{font-size:11px;padding:8px;min-height:44px}.mobile #minimap{width:120px;height:165px}@media(max-height:500px){.mobile #route-choices{left:12px;bottom:132px}.mobile #minimap{right:10px;top:90px;width:100px;height:138px}}
-
-#minimap{width:170px;height:auto;top:30%}.mobile #minimap{width:135px;height:auto;top:25%}@media(max-height:500px){.mobile #minimap{width:106px;height:auto;top:75px}}
 /* Driving HUD: four corners, one compact instrument, no overlapping panels. */
-body[data-screen=driving] #identity,body[data-screen=paused] #identity,#route-strip,#footnote,#signal-status,.switches{display:none!important}
-#map-button{position:fixed;left:max(12px,env(safe-area-inset-left));top:12px;width:126px;height:126px;border:2px solid #b8c8bf;border-radius:50%;overflow:hidden;padding:0;background:#12372f;pointer-events:auto;z-index:8;box-shadow:0 2px 8px #0005}
-#map-button #minimap{position:static!important;width:100%!important;height:100%!important;border:0;border-radius:0}
-
-
-#hud #next-panel{position:fixed;left:154px;top:14px;right:78px;max-width:270px;min-width:0;padding:8px 12px;border:0;border-radius:20px;background:#14382ad9;backdrop-filter:blur(6px)}
-#hud #service-label{display:none}#hud #next-panel h2{font-size:15px;margin:0 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hud #next-distance{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-screen=driving] #identity,body[data-screen=paused] #identity,#footnote{display:none!important}
 /* Every round control matches the Doors button. */
 :root{--round:58px}@media(max-width:480px){:root{--round:52px}}
-#edge-tools{position:fixed;top:calc(20px + var(--round));right:max(12px,env(safe-area-inset-right));display:flex;flex-direction:column;gap:8px;pointer-events:auto;z-index:9}
-#edge-tools button,#clean-view{width:var(--round);height:var(--round);min-height:var(--round);padding:0;border-radius:50%;background:#263b3be6;border:2px solid #aebeb7;color:#edf4ed;font-size:22px;display:grid;place-items:center;box-shadow:0 2px 6px #0005}
-html.mobile #edge-tools #camera{display:grid!important}#clean-view,html.mobile #clean-view{right:max(12px,env(safe-area-inset-right));top:12px;width:var(--round);height:var(--round)}
-#hud #mobile-buttons{display:contents!important}#mobile-buttons button{position:fixed!important;bottom:max(14px,env(safe-area-inset-bottom));width:var(--round);min-height:var(--round);height:var(--round);flex:none!important;padding:4px!important;border-radius:50%;border:2px solid #b9cac1;background:#263b3bed!important;pointer-events:auto;touch-action:manipulation;box-shadow:0 2px 8px #0005;z-index:9}
-#mobile-buttons b{font-size:21px;display:block;line-height:22px}#mobile-buttons small{display:block;font-size:10px}#mobile-buttons [data-action=doors]{left:max(12px,env(safe-area-inset-left));color:#9ce9eb}#mobile-buttons [data-action=stop]{right:82px;color:#ff9f8b}#mobile-buttons [data-action=go]{right:max(12px,env(safe-area-inset-right));color:#b8f08d!important}
-#hud #cluster{position:fixed;left:auto;right:max(12px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 10px);padding:5px 12px;width:106px;height:54px;min-width:0;border:1px solid #94aa9b;border-radius:12px;display:flex;justify-content:flex-start;background:#18352deb;gap:0}
-#hud .speed{min-width:43px}#hud .speed>b{font-size:29px;letter-spacing:-1px}#hud .speed>span{font-size:9px}#hud #limit{left:48px;top:5px;width:28px;height:28px;font-size:11px}
-#hud #instruction,#toast{opacity:0;pointer-events:none;transition:opacity .25s}
-#hud #instruction.prompt-visible,#toast.visible{opacity:1}
-#hud #dwell{bottom:78px;width:180px;height:3px}#hud #dwell span{display:none}
-#drive-options{color:#eff3e9;background:#17382cf5;border:1px solid #8ba295;border-radius:16px;width:min(430px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:18px;overflow:auto;z-index:60}#drive-options::backdrop{background:#0008;backdrop-filter:blur(3px)}#drive-options h2{font-size:18px;margin:0 44px 16px 0}#close-options{position:absolute;right:10px;top:8px;width:40px;height:40px;padding:0;font-size:25px}
-#drive-options #top-actions,#drive-options #route-choices,#drive-options #buttons,#drive-options #telemetry,#drive-options #score-panel{position:static!important;display:flex!important;flex-wrap:wrap;max-width:none!important;width:auto;transform:none;padding:8px 0;gap:8px;pointer-events:auto;background:transparent;text-align:left;box-shadow:none;backdrop-filter:none;margin:0}
-#drive-options button:not(#close-options){font-size:12px;min-height:44px;padding:8px 12px}#drive-options #telemetry,#drive-options #score-panel{border-top:1px solid #526f5f;font-size:12px;align-items:center}#drive-options #score-panel b{font-size:20px;margin:0}#drive-options #score-panel small{display:none}
-body[data-mode=free] #mobile-buttons,body[data-mode=free] #cluster{display:none!important}
-@media(max-width:480px){#map-button{width:104px;height:104px}#hud #next-panel{left:126px;right:78px;padding:7px 9px}#hud #next-panel h2{font-size:13px}#hud #next-distance{font-size:10px}#hud #cluster{width:92px;padding-left:7px}#hud #instruction{font-size:11px}#mobile-buttons button{width:52px;height:52px;min-height:52px}#mobile-buttons [data-action=stop]{right:74px}}
-@media(max-height:400px){#map-button{width:96px;height:96px}#hud #next-panel{left:120px;top:12px}#edge-tools{gap:6px}#hud #instruction{bottom:78px;max-width:52vw;font-size:11px}#hud #dwell{bottom:72px}#drive-options{max-height:calc(100dvh - 16px)}}
-body[data-mode=free] #mobile-buttons button{display:none!important}
 
 /* Essential service actions stay available while driving. */
-#hud #route-choices{position:fixed;left:12px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 2*var(--round) + 20px);display:flex;flex-direction:column;gap:6px;max-width:155px;z-index:9}
-#hud #route-choices button{min-height:38px;padding:7px 12px;font-size:12px;background:#18382eea;border-radius:18px;white-space:nowrap}
-#hud #route-choices [data-action^="depot-"]{display:none}body[data-depot=true] #hud #route-choices [data-action^="depot-"]{display:block}
-#clean-view{font-weight:bold;font-size:27px}#edge-tools svg{width:25px;height:25px}
 /* Camera sits bottom-left, straight above Doors (above the joystick when walking or flying). */
-#edge-tools #camera{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 10px)}
-html.mobile body:is([data-mode=free],[data-avatar=foot],[data-avatar=bike],[data-avatar=ride]) #edge-tools #camera{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 134px)}
-#speed-dial{display:none}.mobile #speed-dial{position:fixed;right:12px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 84px);width:112px;height:112px;border:2px solid #9ebaae;border-radius:50%;background:#17382fed;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;z-index:9;box-shadow:0 2px 8px #0006}
-#speed-dial span{font-size:8px;letter-spacing:1px}#speed-dial output{font-size:28px;line-height:30px}#speed-dial small{font-size:9px}#speed-control{width:80px;height:28px;margin:0;accent-color:#e6b579;touch-action:none}
-body[data-mode=free] #speed-dial{display:none}
-@media(max-height:500px) and (orientation:landscape){#hud #next-panel{left:120px;top:10px;right:auto;width:220px;max-width:calc(100vw - 210px);padding:5px 10px;border-radius:14px}#hud #next-panel h2{font-size:12px;margin-bottom:2px}#hud #next-distance{font-size:10px}#hud #route-choices{gap:4px}#hud #route-choices button{min-height:32px;font-size:11px;padding:5px 10px}.mobile #speed-dial{right:68px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 72px);width:96px;height:96px}#hud #instruction{max-width:calc(100vw - 340px)}}
 
-body[data-depot=true] #hud #route-choices [data-action=express],body[data-depot=true] #hud #route-choices [data-action=depot],body[data-mode=free] #hud #route-choices{display:none}
-
-/* Service board (Densha de Go style): stop banner, time left, stop-mark distance and precision, clock, load. */
-#hud #next-panel{max-width:340px;padding:8px 12px 9px;border-radius:16px;background:#12342ae6}
-#stop-banner{display:grid;background:#1a2470;color:#ffe04a;border:1px solid #ffe04a99;border-radius:8px;padding:3px 9px 4px;margin-bottom:2px;line-height:1.15;box-shadow:inset 0 0 0 1px #0006}#stop-banner[hidden]{display:none}
-#stop-banner b{font-size:16px;letter-spacing:1px}#stop-banner small{font-size:10px;color:#f5f0cf;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#stop-banner.pass{background:#0e4a66;color:#c4ecff;border-color:#c4ecff99}
-#board{display:grid;gap:4px;margin-top:4px;font-variant-numeric:tabular-nums}#board[hidden],#precision[hidden],#profit[hidden]{display:none}
-#board .clock{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:11px;color:#bcd2c4;white-space:nowrap}#board .clock b{font-size:13px;color:#ffe9a8}
-#board .cells{display:grid;grid-template-columns:1fr 1fr;gap:5px}#board .cell{background:#08201a;border:1px solid #2f5a48;border-radius:8px;padding:2px 7px 3px;min-width:0}
-#board .cell small{display:block;font-size:8.5px;letter-spacing:.3px;color:#a7c2b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#board .cell b{display:block;font-size:21px;line-height:1.12;color:#8ff59a;white-space:nowrap}#board .cell.late{border-color:#ff6b5c}#board .cell.late b,#board .cell.late small{color:#ff7466}
-#mark-cell[data-grade=perfect]{border-color:#43e27a}#mark-cell[data-grade=good] b{color:#ffd04a}#mark-cell[data-grade=ok] b{color:#ffb35c}#mark-cell[data-grade=off]{border-color:#ff6b5c}#mark-cell[data-grade=off] b{color:#ff7466}
-#precision{display:flex;align-items:center;gap:6px}#precision .track{position:relative;flex:1;height:12px;border-radius:3px;background:linear-gradient(90deg,#b8392d 0 10%,#7d6428 10% 40%,#e0a93a 40% 47.5%,#2fd26a 47.5% 52.5%,#e0a93a 52.5% 60%,#7d6428 60% 90%,#b8392d 90%)}
-#precision .track:after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#fff}#precision i{position:absolute;top:-3px;bottom:-3px;width:4px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px #102a20;transition:left .15s}
-#precision-label{font-size:10px;font-weight:700;letter-spacing:.5px;min-width:58px;text-align:right;color:#e8f2ea}#precision-label[data-grade=perfect]{color:#43e27a}#precision-label[data-grade=good]{color:#ffd04a}#precision-label[data-grade=ok]{color:#ffb35c}#precision-label[data-grade=off]{color:#ff7466}
-#board .load{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#d7e5da}#board .load b{color:#fff;font-size:13px}#profit{color:#ffd57a;font-weight:700}
-@media(min-width:900px){#hud #next-panel{max-width:360px}#hud #next-panel h2{font-size:17px}#stop-banner b{font-size:19px}#board .cell b{font-size:26px}#board .cell small{font-size:9.5px}#board .clock{font-size:12px}#board .clock b{font-size:15px}}
-@media(max-height:500px) and (orientation:landscape){#board .cell b{font-size:17px}#board{gap:3px}#stop-banner b{font-size:14px}}
-@media(max-width:480px){#board .cell{padding:2px 5px 3px}#board .cell small{font-size:7.5px;letter-spacing:0}}
+/* Service board (Densha de Go style): stop banner, time left, stop-mark distance and precision, clock, load. */#profit[hidden]{display:none}
+#mark-cell[data-grade=perfect]{border-color:#43e27a}#mark-cell[data-grade=good] b{color:#ffd04a}#mark-cell[data-grade=ok] b{color:#ffb35c}#mark-cell[data-grade=off]{border-color:#ff6b5c}#mark-cell[data-grade=off] b{color:#ff7466}#profit{color:#ffd57a;font-weight:700}
 
 /* Event stack under the service board: the NEXT STEP chip, then the high-contrast toast banner. */
-#hud-stack{position:fixed;left:50%;top:150px;transform:translateX(-50%);width:min(460px,calc(100vw - 150px));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:10}
-@media(max-width:480px){#hud-stack{left:12px;right:78px;width:auto;transform:none}}
 /* Desktop: chip sits under the board (clear of the cockpit horizon), the banner stays centred. Landscape phones: beside the board. */
-@media(min-width:900px) and (min-height:501px){#hud-stack{left:154px;right:76px;width:auto;transform:none}#hud #hud-stack #instruction{align-self:flex-start;max-width:360px!important}#hud #hud-stack #toast{max-width:460px!important}}
-@media(max-height:500px) and (orientation:landscape){#hud-stack{top:10px!important;left:352px;right:78px;width:auto;transform:none;align-items:flex-start}}
-#hud-stack #instruction,#hud-stack #toast{position:static!important;transform:none!important;width:auto!important;max-width:100%!important;margin:0;inset:auto!important}
-#hud-stack #instruction{font-size:12.5px;line-height:1.35;padding:6px 12px 7px;border-radius:12px;background:#0f2b23f0;border:1px solid #9fc4ae66;color:#f4f6ea;text-align:left;box-shadow:0 2px 8px #0006}
-#hud-stack #instruction.action{border:1.5px solid #ffd35c;background:#10291ff5}#hud-stack #instruction.action:before{content:'NEXT STEP · 下一步';display:block;font-size:9px;letter-spacing:1.2px;color:#ffd35c;font-weight:700;margin-bottom:1px}
-#hud-stack #toast{padding:7px 14px;border-radius:10px;background:#ffd35c;color:#11261d;font-weight:700;font-size:13px;line-height:1.3;border:0;box-shadow:0 3px 12px #0008;text-align:center}
 
 
-/* Fast-forward, recover and options clarity. */
-#ff-button{align-content:center;gap:0;line-height:1}#ff-button b{font-size:12px}#ff-button small{font-size:11px;font-weight:700}#ff-button.active{background:#ffd35c!important;color:#11261d;border-color:#fff8d8}#ff-button.blocked{opacity:.55}
-#hud #route-choices [data-action=recover]{background:#b23c2c;border:2px solid #ffc1b2;font-weight:700;color:#fff}
-#drive-options h3{margin:12px 0 0;padding-top:10px;border-top:1px solid #526f5f;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#e6c27f}#drive-options h2+h3{border-top:0;padding-top:0}
-#drive-options #telemetry,#drive-options #score-panel{border-top:0}#drive-options #score-panel small{display:inline!important;font-size:11px;letter-spacing:0;color:#c9d9ce;margin-right:4px}#drive-options #telemetry span{font-size:11px;letter-spacing:0;color:#c9d9ce}#drive-options #telemetry b{font-size:16px}
-#drive-options kbd{display:inline-block;margin-left:7px;padding:1px 6px;border:1px solid #9fbcae;border-bottom-width:2px;border-radius:4px;background:#0c241c;color:#e5f1e8;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace}html.mobile kbd{display:none}
+/* Fast-forward, recover and options clarity. */html.mobile kbd{display:none}
 /* Key hints on every button; touch pad replaces them on phones. */
-#route-choices kbd,.modal kbd,#begin kbd{display:inline-block;margin-left:5px;padding:0 5px;border:1px solid #9fbcae;border-bottom-width:2px;border-radius:4px;font:10px/1.4 ui-monospace,monospace;opacity:.85}
+.modal kbd{display:inline-block;margin-left:5px;padding:0 5px;border:1px solid #9fbcae;border-bottom-width:2px;border-radius:4px;font:10px/1.4 ui-monospace,monospace;opacity:.85}
 html.mobile kbd{display:none!important}
 #touch-pad{display:none}html.mobile #touch-pad{display:contents}
 #joystick,#touch-pad button{display:none;position:fixed;pointer-events:auto;touch-action:none;z-index:9;user-select:none;-webkit-user-select:none}
@@ -132,19 +44,17 @@ html.mobile body:not([data-mode=free]):is([data-avatar=foot],[data-avatar=ride])
 html.mobile body:not([data-mode=free])[data-avatar=foot] #pad-up{display:block;right:152px;bottom:max(14px,env(safe-area-inset-bottom))}
 html.mobile body[data-mode=free] #pad-up{display:block;right:82px;bottom:max(14px,env(safe-area-inset-bottom))}
 html.mobile body[data-mode=free] #pad-down{display:block;right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom))}
-html.mobile body:not([data-avatar=drive]) :is(#mobile-buttons button,#speed-dial,#route-choices,#cluster,#dwell){display:none!important}
 @media(max-width:480px){html.mobile body[data-avatar=drive]:not([data-mode=free]) #pad-enter{left:70px;width:52px;height:52px;min-height:52px}}
 
 /* Keyboard shortcut badge on every button (data-hotkey); hidden on touch layouts, which use the pad instead. */
 button[data-hotkey]::after{content:attr(data-hotkey);position:absolute;right:-6px;top:-8px;min-width:12px;padding:0 4px;border:1px solid #9fbcae;border-bottom-width:2px;border-radius:4px;background:#0c241c;color:#e5f1e8;font:600 10px/1.35 ui-monospace,Menlo,Consolas,monospace;text-align:center;white-space:nowrap;pointer-events:none;z-index:1}
 html.mobile button[data-hotkey]::after{display:none}
-#map-button[data-hotkey]::after{right:16%;top:10%}
 
 /* ---------- Opening: cinematic title over live attract mode, then a button chooser (25 Sep 2026) ---------- */
 #menu{background:linear-gradient(180deg,#07090bd9 0%,#07090b40 22%,transparent 45%,transparent 62%,#07090be6 100%);padding:0;display:flex;flex-direction:column;align-items:center;pointer-events:auto;overflow:hidden}
 #menu::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 38%,#ffb35a22,transparent 55%),radial-gradient(ellipse at center,transparent 55%,#000a 100%)}
 body[data-screen=menu] #identity{display:none}
-#menu select[hidden]{display:none!important}.option-row button{position:relative}
+#menu select[hidden]{display:none!important}
 #title-screen,#choose-screen{position:relative;z-index:1;display:none;flex-direction:column;align-items:center;width:100%;height:100%}
 #menu[data-stage=title] #title-screen,#menu[data-stage=choose] #choose-screen{display:flex}
 #title-screen{justify-content:space-between;padding:6vh 20px 9vh;cursor:pointer}
@@ -167,21 +77,9 @@ body[data-screen=menu] #identity{display:none}
 .emblem-small{padding:8px 30px 10px;border-radius:16px;animation:none}.emblem-small .emblem-word{font-size:clamp(40px,5vw,62px)}.emblem-small .emblem-bar span{font-size:clamp(14px,1.6vw,20px)}.emblem-small::before{left:9px}.emblem-small::after{right:9px}
 #choose-screen .panel{width:min(980px,100%);padding:18px 22px 16px;border-radius:14px;background:linear-gradient(180deg,#161b20e6,#0d1114f2);border:2px solid #5d666d;box-shadow:0 0 0 1px #000,0 20px 60px #000b,inset 0 1px 0 #ffffff1c;animation:emblem-in .6s both}
 #choose-screen h2{margin:4px 0 10px;font:900 15px/1 Rockwell,'Roboto Slab',Georgia,serif;letter-spacing:.3em;text-transform:uppercase;color:#e2b36c}#choose-screen h2 small{font:600 12px Arial,'PingFang HK',sans-serif;letter-spacing:.1em;color:#9aa4a8;margin-left:8px}
-.option-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}.option-row.two{grid-template-columns:1fr 1fr}
-.option-row button{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;padding:14px 16px;min-height:74px;border-radius:10px;
- background:linear-gradient(180deg,#2a3239,#1a2026);border:2px solid #4c555c;box-shadow:inset 0 1px 0 #ffffff22,0 3px 0 #0a0d10;transition:transform .12s,border-color .12s,box-shadow .12s}
-.option-row button i{grid-row:1/3;font-style:normal;font-size:26px;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:#0e1215;border:1px solid #5d666d;color:#d9dfe2}
-.option-row button b{font:900 17px/1.15 Rockwell,'Roboto Slab',Georgia,serif;color:#eef1f2}.option-row button small{font-size:12px;line-height:1.3;color:#a9b3b7}
-.option-row button:hover{transform:translateY(-2px);border-color:#8e979e}
-.option-row button[aria-pressed=true]{border-color:#f0a347;background:linear-gradient(180deg,#4a3420,#241911);box-shadow:inset 0 1px 0 #ffffff26,0 0 0 1px #000,0 0 22px #ff9d3a66}
-.option-row button[aria-pressed=true] i{background:#f0a347;color:#1b1209;border-color:#ffd49a}
-#choose-screen .launch{display:flex;gap:12px;justify-content:flex-end;align-items:center;margin-top:4px}
-#choose-screen #begin{margin:0;padding:15px 30px;font:900 19px Rockwell,'Roboto Slab',Georgia,serif;letter-spacing:.06em;color:#1b1209;border:2px solid #ffd49a;border-radius:10px;background:linear-gradient(180deg,#ffc978,#e0892e);box-shadow:0 0 26px #ff9d3a88,inset 0 1px 0 #fff8}
-#choose-screen #begin span{font-size:14px;margin-left:8px}
 #choose-screen .note{margin:10px 0 0;font-size:12px;color:#9aa4a8;text-align:center}#choose-screen details{margin-top:8px;font-size:12px;color:#aab3b6}#choose-screen summary{cursor:pointer;text-align:center}
-html.mobile #menu{overflow:auto}html.mobile .option-row{grid-template-columns:1fr 1fr}html.mobile .option-row.two{grid-template-columns:1fr}html.mobile #choose-screen{justify-content:flex-start;gap:12px}
-@media(max-height:560px){#choose-screen .emblem-small{display:none}.option-row button{min-height:56px;padding:8px 12px}#choose-screen .note,#choose-screen details{display:none}.option-row{margin-bottom:10px}}
-@media(max-width:700px){.option-row{grid-template-columns:1fr 1fr}.option-row.two{grid-template-columns:1fr}}
+html.mobile #menu{overflow:auto}html.mobile #choose-screen{justify-content:flex-start;gap:12px}
+@media(max-height:560px){#choose-screen .emblem-small{display:none}#choose-screen .note,#choose-screen details{display:none}}
 
 /* ---------- Interface theme: every panel and control in the emblem's gunmetal, steel and amber (25 Sep 2026) ---------- */
 :root{--gun:linear-gradient(180deg,#2b333a,#171d22);--gun-deep:linear-gradient(180deg,#1b2126f2,#0d1114f5);--steel-edge:#6b747b;--steel-hi:#8e979e;--amber:#f0a347;--amber-hi:#ffd49a;--ink:#eef1f2;--muted:#a9b3b7;--slab:Rockwell,'Roboto Slab',Georgia,serif}
@@ -189,58 +87,22 @@ html.mobile #menu{overflow:auto}html.mobile .option-row{grid-template-columns:1f
 button{background:var(--gun);border:1px solid var(--steel-edge);color:var(--ink);box-shadow:inset 0 1px 0 #ffffff1f,0 2px 0 #0a0d10}
 button:hover{border-color:var(--steel-hi)}
 button.primary,.primary{background:linear-gradient(180deg,#ffc978,#e0892e)!important;color:#1b1209!important;border:1px solid var(--amber-hi)!important;box-shadow:0 0 18px #ff9d3a66,inset 0 1px 0 #fff8!important;font-family:var(--slab)}
-#next-panel,#cluster,#telemetry,#score-panel,#route-strip,#hud-stack .panel{background:var(--gun-deep)!important;border:2px solid var(--steel-edge)!important;border-radius:12px;box-shadow:0 0 0 1px #000,0 10px 30px #0009,inset 0 1px 0 #ffffff1c!important}
-#next-panel{border-left:4px solid var(--amber)!important}
-#next-panel h2,#cluster b,#telemetry b,#score-panel b{font-family:var(--slab)}
-#service-label,.overline,#next-panel small,#telemetry span,#cluster span{color:#e2b36c!important}
-#stop-banner{background:#0b0f12!important;color:var(--amber-hi)!important;border:1px solid var(--amber)!important;font-family:var(--slab)}
-#map-button{background:#0d1114!important;border:3px solid var(--steel-hi)!important;box-shadow:0 0 0 2px #000,0 6px 16px #0009,inset 0 0 0 2px #ffffff14!important}
-#edge-tools button,#clean-view,#mobile-buttons button,#speed-dial{background:radial-gradient(circle at 50% 30%,#39424a,#15191d 75%)!important;border:2px solid var(--steel-hi)!important;color:var(--ink)!important;box-shadow:0 0 0 2px #000,0 4px 10px #0008,inset 0 1px 0 #ffffff33!important}
-#route-choices button{background:var(--gun)!important;border:1px solid var(--steel-edge)!important;border-radius:999px;color:var(--ink)!important}
-#route-choices button[aria-pressed=true],#route-choices button.active,#buttons button.active{border-color:var(--amber)!important;box-shadow:0 0 12px #ff9d3a66!important}
+.overline{color:#e2b36c!important}
 .sheet:not(#menu),.modal,#load{background:radial-gradient(ellipse at 50% 30%,#1c2328f2,#07090bfa 70%)!important}
 .modal h1,.sheet:not(#menu) h1,#load h1{font-family:var(--slab);background:linear-gradient(180deg,#f4f6f7,#b9c1c6 40%,#6d767d 55%,#d8dde0);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:1px #20262b}
 .modal small,.sheet:not(#menu) small,#load .overline{color:#e2b36c!important}
 button[data-hotkey]::after{background:#0b0f12;border-color:var(--steel-hi);color:var(--amber-hi)}
-/* Notifications: large white text, no box, where the eye already is. */
-#hud #hud-stack #toast{position:fixed!important;left:50%!important;top:27vh!important;transform:translateX(-50%)!important;width:max-content!important;max-width:88vw!important;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;
- color:#fff!important;font:900 clamp(22px,2.6vw,34px)/1.2 var(--slab)!important;letter-spacing:.02em;text-align:center;text-shadow:0 2px 3px #000,0 0 22px #000c,0 0 44px #0008}
-#hud #hud-stack #instruction{position:fixed!important;left:50%!important;bottom:clamp(120px,16vh,170px)!important;top:auto!important;transform:translateX(-50%)!important;width:max-content!important;max-width:min(760px,88vw)!important;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;
- color:#fff!important;font:700 clamp(17px,1.7vw,23px)/1.3 Arial,'PingFang HK',sans-serif!important;text-align:center!important;text-shadow:0 2px 3px #000,0 0 18px #000d,0 0 36px #0009}
-#hud #hud-stack #instruction.action:before{color:var(--amber-hi);font:900 12px/1 var(--slab);letter-spacing:.3em;margin-bottom:6px;text-shadow:0 1px 2px #000}
-html.mobile #hud #hud-stack #toast{top:22vh!important;font-size:20px!important}html.mobile #hud #hud-stack #instruction{bottom:150px!important;font-size:15px!important;max-width:calc(100vw - 150px)!important}
-#hud #hud-stack{transform:none!important}/* a transform would make the fixed notifications position against the stack */
-.cell{background:#0b0f12!important;border:1px solid var(--steel-edge)!important}
+/* Notifications: large white text, no box, where the eye already is. *//* a transform would make the fixed notifications position against the stack */
 /* Opening layout fixes: one-line centred prompt; chooser never overflows sideways and fits typical desktop heights. */
 #menu .press{white-space:nowrap;text-align:center;max-width:none;width:auto;align-self:center;margin:0 auto}
 #choose-screen{overflow-x:hidden;overflow-y:auto;justify-content:center;gap:2.2vh;padding:2.5vh 16px}
 #choose-screen .emblem-small{flex:none}
 #choose-screen .panel{box-sizing:border-box;max-width:100%;padding:16px 18px 14px}
-.option-row{grid-template-columns:repeat(4,minmax(0,1fr))}.option-row.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.option-row button{min-width:0;padding:12px 14px;min-height:66px}.option-row button b{overflow-wrap:anywhere}.option-row button small{overflow-wrap:anywhere}
-#choose-screen .launch #begin,#choose-screen .launch #menu-music{white-space:nowrap}
-@media(max-width:820px){.option-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-height:760px){#choose-screen .note{display:none}.option-row{margin-bottom:12px}}
+@media(max-height:760px){#choose-screen .note{display:none}}
 #menu #title-screen,#menu #choose-screen{max-width:none;width:100%}
-html.mobile #hud #hud-stack #toast,html.mobile #hud #hud-stack #instruction{max-width:calc(100vw - 24px)!important;white-space:nowrap}
-html.mobile .option-row button{overflow:hidden}html.mobile .option-row button b,html.mobile .option-row button small{display:block;overflow:hidden}
-html.mobile #choose-screen .launch{flex-wrap:nowrap}html.mobile #choose-screen .launch>*{min-width:0;flex:1 1 auto;overflow:hidden}
-html.mobile #choose-screen .launch{flex-direction:column-reverse;align-items:stretch}html.mobile #choose-screen .launch>*{flex:none;width:100%}
-html.mobile .option-row{gap:8px}html.mobile .option-row button{column-gap:8px;padding:10px 10px}html.mobile .option-row button i{width:28px;height:28px;font-size:17px}
 html.mobile #choose-screen .panel{padding:14px 12px 12px}
-html.mobile #hud #hud-stack #instruction{bottom:auto!important;top:calc(22vh + 44px)!important}
 
 /* Journey options: give controls room and keep telemetry behind a disclosure. */
-#drive-options{width:min(480px,calc(100vw - 24px));padding:24px;background:var(--gun-deep);border-color:var(--steel-edge)}
-#drive-options #buttons{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 0}
-#drive-options button:not(#close-options){min-height:44px;border-radius:7px;box-shadow:none}
-#drive-options #score-panel,#drive-options #telemetry{border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important;padding:12px 0;gap:12px 20px}
-#drive-options #score-panel{display:grid!important;grid-template-columns:1fr auto}
-#drive-options #score-panel #schedule{grid-column:1/-1}
-#drive-options #telemetry{display:grid!important;grid-template-columns:1fr 1fr}
-#service-details{margin:16px 0;font-size:13px}#service-details summary{cursor:pointer;color:#c7d0d2;padding:8px 0}
-#drive-options .operation-control{margin-top:12px}
-#drive-options #top-actions{gap:12px;padding-top:12px}
 
 /* Approved logo and selectable interface palette. Weather and world lighting stay independent. */
 body[data-ui-theme=light]{--ui-paper:oklch(99% .008 235);--ui-panel:oklch(97% .015 235 / .76);--ui-soft:oklch(91% .03 235 / .62);--ui-control:oklch(99% .01 235 / .38);--ui-line:oklch(64% .05 240 / .42);--ui-reflection:oklch(100% .005 235 / .8);--ui-text:oklch(28% .07 250);--ui-muted:oklch(43% .04 245);--ui-blue:#084789;--ui-cyan:#00baf2;--ui-orange:#ed682a;--ui-shadow:oklch(27% .06 250 / .15);--gun:var(--ui-control);--gun-deep:var(--ui-panel);--steel-edge:var(--ui-line);--steel-hi:#0d5ca5;--amber:var(--ui-orange);--amber-hi:#ffb17f;--ink:var(--ui-text);--muted:var(--ui-muted);color:var(--ui-text)}
@@ -266,54 +128,13 @@ body[data-ui-theme=light] #menu .press{text-shadow:0 1px 2px #fff,0 0 14px #fff,
 body[data-ui-theme] #choose-screen .panel{width:min(1120px,100%);padding:24px 28px 20px;color:var(--ui-text);background:var(--ui-panel);border:1px solid var(--ui-reflection);border-radius:18px;box-shadow:inset 0 1px 0 var(--ui-reflection),0 20px 55px var(--ui-shadow);animation:none}
 body[data-ui-theme] #choose-screen h2{font:650 15px/1.2 system-ui,'PingFang HK',sans-serif;letter-spacing:0;text-transform:none;color:var(--ui-blue);margin:6px 0 12px}
 body[data-ui-theme] #choose-screen h2 small{color:var(--ui-muted)}
-body[data-ui-theme] .option-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-bottom:22px;background:var(--ui-control);border:1px solid var(--ui-line);border-radius:12px}
-body[data-ui-theme] .option-row.two{grid-template-columns:repeat(3,minmax(0,1fr))}
-body[data-ui-theme] .option-row button{background:transparent;border:0;border-radius:0;box-shadow:none;min-height:88px;padding:12px 16px}
-body[data-ui-theme] .option-row button+button{border-left:1px solid var(--ui-line)}
-body[data-ui-theme] .option-row button:first-child{border-radius:11px 0 0 11px}
-body[data-ui-theme] .option-row button:last-child{border-radius:0 11px 11px 0}
-body[data-ui-theme] .option-row button:hover{transform:none;background:var(--ui-control)}
-body[data-ui-theme] .option-row button[aria-pressed=true]{background:var(--ui-soft);border-color:var(--ui-line);box-shadow:inset 0 -3px 0 var(--ui-cyan)}
-body[data-ui-theme] .option-row button i{background:none;border:0;color:var(--ui-blue);font-size:23px;width:30px;height:34px}
-body[data-ui-theme] .option-row button[aria-pressed=true] i{background:none;border:0;color:var(--ui-blue)}
-body[data-ui-theme] .option-row button b{font:650 16px/1.2 system-ui,'PingFang HK',sans-serif;color:var(--ui-text)}
-body[data-ui-theme] .option-row button small,body[data-ui-theme] #choose-screen .note,body[data-ui-theme] #choose-screen details{color:var(--ui-muted)}
-body[data-ui-theme] #choose-screen #begin{font:750 18px system-ui,'PingFang HK',sans-serif;letter-spacing:0;border-radius:10px;white-space:nowrap}
+body[data-ui-theme] #choose-screen .note,body[data-ui-theme] #choose-screen details{color:var(--ui-muted)}
 body[data-ui-theme] #menu-music{background:var(--ui-control);border:1px solid var(--ui-line);border-radius:10px;color:var(--ui-text);box-shadow:none}
 body[data-ui-theme] .theme-toggle{font:600 12px system-ui,'PingFang HK',sans-serif;letter-spacing:.02em;min-height:42px;padding:10px 16px;border-radius:999px;background:var(--ui-panel);border:1px solid var(--ui-reflection);color:var(--ui-text);box-shadow:inset 0 1px 0 var(--ui-reflection),0 4px 14px var(--ui-shadow)}
 body[data-ui-theme] .theme-toggle:hover{background:var(--ui-soft);border-color:var(--ui-cyan)}
-
-body[data-screen=menu] #clean-view{display:none!important}
-body[data-ui-theme] #drive-options>.theme-toggle{margin:0 0 10px}
-body[data-ui-theme] #hud #next-panel,body[data-ui-theme] #hud #cluster,body[data-ui-theme] #hud #route-strip{background:var(--ui-panel)!important;border:1px solid var(--ui-reflection)!important;box-shadow:inset 0 1px 0 var(--ui-reflection),0 8px 24px var(--ui-shadow)!important;color:var(--ui-text);backdrop-filter:blur(9px) saturate(1.08)}
-body[data-ui-theme] #hud #next-panel{border:1px solid var(--ui-reflection)!important;border-radius:14px}
-body[data-ui-theme] #hud #next-panel h2,body[data-ui-theme] #hud .speed>b,body[data-ui-theme] #hud #cluster b{font-family:Arial,'PingFang HK',sans-serif;color:var(--ui-text)}
-body[data-ui-theme] #hud #next-distance,body[data-ui-theme] #hud #signal-status,body[data-ui-theme] #hud .speed>span,body[data-ui-theme] #hud .switches{color:var(--ui-muted)!important}
-body[data-ui-theme] #hud #stop-banner{background:#0b4c91!important;color:#fff!important;border:0!important}
-body[data-ui-theme] #hud #board .clock,body[data-ui-theme] #hud #board .load{color:var(--ui-muted)}
-body[data-ui-theme] #hud #board .clock b,body[data-ui-theme] #hud #board .load b{color:var(--ui-text)}
-body[data-ui-theme] #hud .cell{background:var(--ui-control)!important;border:1px solid var(--ui-line)!important}
-body[data-ui-theme] #hud .cell small{color:var(--ui-muted)}
-body[data-ui-theme] #hud .cell b{color:var(--ui-blue)}
-body[data-ui-theme] #hud .cell.late b,body[data-ui-theme] #hud .cell.late small{color:#dc3f35}
-body[data-ui-theme] #hud #route-strip i{background:var(--ui-paper);border-color:var(--ui-cyan)}
-body[data-ui-theme] #hud #route-strip .here i{background:var(--ui-orange);border-color:var(--ui-orange)}
-body[data-ui-theme] #hud #route-strip .done i{background:var(--ui-cyan)}
-body[data-ui-theme] #hud #route-strip>div:not(:last-child):after{background:var(--ui-cyan)}
-body[data-ui-theme] #hud #map-button,body[data-ui-theme] #edge-tools button,body[data-ui-theme] #clean-view,body[data-ui-theme] #mobile-buttons button,body[data-ui-theme] #speed-dial,body[data-ui-theme] #touch-pad button{background:var(--ui-panel)!important;border:1px solid var(--ui-reflection)!important;color:var(--ui-text)!important;box-shadow:inset 0 1px 0 var(--ui-reflection),0 4px 14px var(--ui-shadow)!important;backdrop-filter:blur(8px) saturate(1.08)}
-body[data-ui-theme] #hud #route-choices button{background:var(--ui-panel)!important;border:1px solid var(--ui-reflection)!important;color:var(--ui-text)!important;box-shadow:inset 0 1px 0 var(--ui-reflection),0 4px 12px var(--ui-shadow)!important;backdrop-filter:blur(8px)}
-body[data-ui-theme] #hud #route-choices [data-action=recover]{background:#bf3e35!important;color:#fff!important;border-color:#ffb3aa!important}
+body[data-ui-theme] #touch-pad button{background:var(--ui-panel)!important;border:1px solid var(--ui-reflection)!important;color:var(--ui-text)!important;box-shadow:inset 0 1px 0 var(--ui-reflection),0 4px 14px var(--ui-shadow)!important;backdrop-filter:blur(8px) saturate(1.08)}
 body[data-ui-theme] #joystick{background:var(--ui-panel);border-color:var(--ui-line)}
 body[data-ui-theme] #joystick i{background:var(--ui-cyan)}
-body[data-ui-theme] #speed-control{accent-color:var(--ui-cyan)}
-body[data-ui-theme] #drive-options{background:var(--ui-panel)!important;border:1px solid var(--ui-reflection);color:var(--ui-text);box-shadow:inset 0 1px 0 var(--ui-reflection),0 24px 60px var(--ui-shadow);backdrop-filter:blur(18px) saturate(1.08)}
-body[data-ui-theme] #drive-options h3{color:var(--ui-blue);border-color:var(--ui-line);font-size:13px;letter-spacing:0;text-transform:none}
-body[data-ui-theme] #drive-options button:not(#close-options),body[data-ui-theme] #drive-options select{background:var(--ui-control);border:1px solid var(--ui-line);color:var(--ui-text)}
-body[data-ui-theme] #drive-options #top-actions button{background:var(--ui-control)}
-body[data-ui-theme] #drive-options .operation-control{background:var(--ui-control);color:var(--ui-text);border:1px solid var(--ui-line)}
-body[data-ui-theme] #drive-options .operation-control select{background:var(--ui-control);color:var(--ui-text);border-color:var(--ui-line)}
-body[data-ui-theme] #drive-options #score-panel,body[data-ui-theme] #drive-options #telemetry{box-shadow:none!important;background:transparent!important}
-body[data-ui-theme] #drive-options #service-details summary,body[data-ui-theme] #drive-options #telemetry span,body[data-ui-theme] #drive-options #score-panel small{color:var(--ui-muted)}
 body[data-ui-theme] :is(#pause-sheet,#home-sheet,#report){background:var(--ui-panel)!important;color:var(--ui-text);backdrop-filter:blur(15px) saturate(1.05)}
 body[data-ui-theme] #load{background:var(--ui-paper)!important;color:var(--ui-text)}
 body[data-ui-theme] :is(#pause-sheet,#home-sheet,#report,#load) h1{background:none;-webkit-text-stroke:0;color:var(--ui-text)!important}
@@ -322,17 +143,11 @@ body[data-ui-theme] #report-data>div{border-color:var(--ui-line)}
 body[data-ui-theme] #report-data b{color:var(--ui-blue)}
 body[data-ui-theme] #footnote{color:var(--ui-muted)}
 @media(prefers-reduced-motion:reduce){body[data-ui-theme] button{transition:none!important}}
-@media(max-width:820px){body[data-ui-theme] .option-row{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-ui-theme] .option-row.two{grid-template-columns:1fr}}
-@media(max-width:560px){body[data-ui-theme] #choose-screen{justify-content:flex-start;padding-top:54px}body[data-ui-theme] #choose-screen .emblem-small{width:min(540px,100%)}body[data-ui-theme] #choose-screen .panel{padding:14px}body[data-ui-theme] #choose-screen .launch{flex-direction:column-reverse;align-items:stretch}body[data-ui-theme] #choose-screen .launch>*{width:100%;min-width:0}body[data-ui-theme] .option-row button{min-height:70px}body[data-ui-theme] #title-screen{gap:10vh}body[data-ui-theme] #menu .emblem{width:94vw}}
-@media(max-width:480px){#hud #hud-stack #toast{top:22vh!important}#hud #hud-stack #instruction{top:calc(22vh + 48px)!important;bottom:auto!important}}
-@media(max-height:680px){body[data-ui-theme] #choose-screen{justify-content:flex-start;padding-top:58px}body[data-ui-theme] #choose-screen .emblem-small{width:min(520px,70vw)}body[data-ui-theme] .option-row button{min-height:62px}body[data-ui-theme] .option-row{margin-bottom:10px}}
+@media(max-width:560px){body[data-ui-theme] #choose-screen{justify-content:flex-start;padding-top:54px}body[data-ui-theme] #choose-screen .emblem-small{width:min(540px,100%)}body[data-ui-theme] #choose-screen .panel{padding:14px}body[data-ui-theme] #title-screen{gap:10vh}body[data-ui-theme] #menu .emblem{width:94vw}}
+@media(max-height:680px){body[data-ui-theme] #choose-screen{justify-content:flex-start;padding-top:58px}body[data-ui-theme] #choose-screen .emblem-small{width:min(520px,70vw)}}
 
 /* Next-step tips share the existing controls, including controls in the options dialog. */
-#edge-tools #tips-toggle{font:700 10px/1.2 Arial,sans-serif;padding:4px}
-body.tips-off #hud #instruction{display:none!important}
-body[data-screen=driving] #hud button.tip-target,body[data-screen=driving] #drive-options button.tip-target{outline:3px solid #ffd35c!important;outline-offset:4px;box-shadow:0 0 18px 7px #ffc92899!important;animation:tip-glow 1.4s ease-in-out infinite}
 @keyframes tip-glow{50%{outline-offset:7px;box-shadow:0 0 26px 10px #ffc928bb}}
-@media(prefers-reduced-motion:reduce){body[data-screen=driving] #hud button.tip-target,body[data-screen=driving] #drive-options button.tip-target{animation:none}}
 
 /* Native soundtrack controls remain keyboard accessible and fit narrow menus. */
 .music-picker{display:grid;grid-template-columns:minmax(100px,.7fr) minmax(0,1.6fr);gap:8px 12px;border:0;padding:0;margin:12px 0 16px;min-width:0}
@@ -350,83 +165,36 @@ body[data-ui-theme] #choose-screen .emblem-small{width:280px;height:64px;margin:
 body[data-ui-theme] #choose-screen .emblem-small .brand-logo{width:100%;height:100%;object-fit:contain}
 body[data-ui-theme] #choose-screen .panel{flex:none;padding:12px 18px;width:min(1120px,100%)}
 body[data-ui-theme] #choose-screen h2{margin:2px 0 6px;font-size:14px}
-body[data-ui-theme] #choose-screen .option-row{margin-bottom:10px}
-body[data-ui-theme] #choose-screen .option-row button{min-height:48px;padding:7px 10px}
-body[data-ui-theme] #choose-screen .option-row button b{font-size:14px}
-body[data-ui-theme] #choose-screen .option-row button small{font-size:11px;line-height:1.2}
 body[data-ui-theme] #choose-screen .music-picker{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);margin:8px 0;gap:4px 10px}
 body[data-ui-theme] #choose-screen .music-picker legend{font-size:14px;margin-bottom:4px}
 body[data-ui-theme] #choose-screen .music-picker label{font-size:13px}
 body[data-ui-theme] #choose-screen .music-picker select{min-height:34px;padding:5px 8px;font-size:13px}
 body[data-ui-theme] #choose-screen .music-picker>small{font-size:11px}
-body[data-ui-theme] #choose-screen .launch{margin-top:8px;gap:10px;flex-direction:row;align-items:center}
-body[data-ui-theme] #choose-screen .launch>*{width:auto;min-height:40px}
-body[data-ui-theme] #choose-screen #begin{font-size:16px;padding:9px 20px}
 body[data-ui-theme] #choose-screen .note{display:none}
 body[data-ui-theme] #choose-screen details{margin:6px 0 0;font-size:12px}
 #spawn-picker[hidden]{display:none}
 #spawn-picker{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin:0 0 8px;font-size:13px}
 #spawn-location{display:block;width:100%;min-width:0;min-height:34px;padding:5px 8px;background:var(--ui-paper);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:4px;font:inherit}
 #journey-music-playing{grid-column:1/-1;font-size:12px;min-height:1.5em}
-#drive-options .journey-music{margin:14px 0 0;gap:6px 10px}
-#drive-options .journey-music legend{margin-bottom:4px;font-size:14px}
-#drive-options{max-height:calc(100dvh - 24px);overflow-y:auto}
 @media(max-width:700px){
  body[data-ui-theme] #choose-screen{padding:46px 10px 8px;gap:4px}
  body[data-ui-theme] #choose-screen .emblem-small{height:40px;width:200px}
  body[data-ui-theme] #choose-screen .panel{padding:10px 12px}
  body[data-ui-theme] #choose-screen .music-picker{grid-template-columns:110px minmax(0,1fr)}
  body[data-ui-theme] #choose-screen .music-picker>small,#music-playing{grid-column:1/-1}
- body[data-ui-theme] #choose-screen .option-row button small{display:none}
- body[data-ui-theme] #choose-screen .option-row.two{grid-template-columns:repeat(3,minmax(0,1fr))}
- body[data-ui-theme] #choose-screen .option-row.two button{display:flex;justify-content:center;gap:5px}
- body[data-ui-theme] #choose-screen .option-row.two button i{display:none}
- body[data-ui-theme] #choose-screen .launch>*{flex:1;min-width:0}
- body[data-ui-theme] #choose-screen #begin{font-size:14px;padding:8px}
 }
 @media(max-height:600px) and (min-width:701px){
  body[data-ui-theme] #choose-screen .emblem-small{height:36px;width:180px}
- body[data-ui-theme] #choose-screen .option-row button small{display:none}
- body[data-ui-theme] #choose-screen .option-row button{min-height:40px}
 }
 @media(max-width:700px){
- body[data-ui-theme] #choose-screen #begin span{display:none}
  body[data-ui-theme] #choose-screen .music-picker label small{display:block;font-size:10px}
 }
 
 /* Segmented option rows: the rounded frame clips the buttons, and dividers follow grid position so wrapped rows show no stray or missing lines. */
-body[data-ui-theme] .option-row{overflow:hidden}
-body[data-ui-theme] .option-row button,body[data-ui-theme] .option-row button:first-child,body[data-ui-theme] .option-row button:last-child{border-radius:0}
-body[data-ui-theme] .option-row button:focus-visible{outline-offset:-3px}
-@media(max-width:820px){
- body[data-ui-theme] .option-row:not(.two) button{border-left:0;border-top:0}
- body[data-ui-theme] .option-row:not(.two) button:nth-child(even){border-left:1px solid var(--ui-line)}
- body[data-ui-theme] .option-row:not(.two) button:nth-child(n+3){border-top:1px solid var(--ui-line)}
-}
-@media(min-width:701px) and (max-width:820px){
- body[data-ui-theme] .option-row.two button+button{border-left:0;border-top:1px solid var(--ui-line)}
-}
 
 /* Round buttons everywhere: icon over a short description, like Doors. Top column, route choices and Hide share one look. */
-#edge-tools{top:calc(var(--round) + 20px);gap:8px}
-#edge-tools button,#clean-view,#hud #route-choices button{width:var(--round);height:var(--round);min-height:var(--round);padding:4px!important;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05;text-align:center;white-space:normal}
-#edge-tools button b,#clean-view b,#hud #route-choices button::before{display:block;font-size:21px;line-height:22px;font-weight:700}
-#edge-tools button b svg{width:22px;height:22px;display:block}
-#edge-tools button small,#clean-view small,#hud #route-choices button{font-size:10px;font-weight:700}
-#edge-tools button small,#clean-view small{display:block;white-space:nowrap}
-#edge-tools #ff-button b,#edge-tools #ff-button small{font-size:inherit}#edge-tools #ff-button b{font-size:19px}#edge-tools #ff-button small{font-size:10px}
-#edge-tools #tips-toggle{font:inherit;padding:4px}
-#clean-view,html.mobile #clean-view{top:12px;width:var(--round);height:var(--round)}
-#hud #route-choices{gap:8px;max-width:none}
-#hud #route-choices button{font-size:8.5px;font-weight:600;letter-spacing:0}
-#hud #route-choices [data-action=recover]::before{content:'⟳'}#hud #route-choices [data-action=express]::before{content:'⏭'}#hud #route-choices [data-action=cruise]::before{content:'⟲'}#hud #route-choices [data-action=depot]::before{content:'⌂'}#hud #route-choices [data-action=cab]::before{content:'⇄'}#hud #route-choices [data-action=depot-left]::before{content:'◀'}#hud #route-choices [data-action=depot-right]::before{content:'▶'}
-@media(max-height:500px){:root{--round:46px}#edge-tools{gap:5px}#edge-tools button b,#clean-view b,#hud #route-choices button::before{font-size:16px;line-height:16px}#edge-tools button b svg{width:17px;height:17px}#edge-tools button small,#clean-view small{font-size:8px}#hud #route-choices button{font-size:7.5px}#clean-view,html.mobile #clean-view{top:8px}#hud #route-choices{gap:5px;flex-wrap:wrap;justify-content:flex-end;max-height:calc(100dvh - 3*var(--round) - 132px)}}
-/* Menu option badges sit inside their button: neighbours and the row's clipping used to hide them. */
-.option-row button[data-hotkey]::after{right:8px;top:7px}
-body.clean-view #car-radio{visibility:visible!important}/* Hide keeps the music button, right below it */
-#choose-screen .launch button{white-space:nowrap}
-
-body:has(#load:not(.hidden)) #clean-view{display:none!important}/* no Hide button over the loading screen */
+@media(max-height:500px){:root{--round:46px}}
+/* Menu option badges sit inside their button: neighbours and the row's clipping used to hide them. *//* Hide keeps the music button, right below it *//* no Hide button over the loading screen */
 
 /* ── Home menu: cinematic title (letterbox bars, logo + list on the left, live scene behind) ── */
 #menu#menu[data-stage=title]{--hm-x:clamp(22px,5.2vw,104px);--hm-bar:clamp(40px,7.2vh,76px);--hm-accent:#f5731d;--hm-paper:#f4f1ea;--hm-ink:#0b0b10;display:block;background:linear-gradient(90deg,#050509db 0%,#05050999 26%,#0505091f 50%,#05050900 62%),linear-gradient(#05050900 74%,#0505098c)!important;color:var(--hm-paper)}
@@ -462,26 +230,9 @@ body:has(#load:not(.hidden)) #clean-view{display:none!important}/* no Hide butto
 #choose-back{margin-right:auto;padding:12px 18px;font:700 14px system-ui,'PingFang HK',sans-serif;color:var(--ui-text,#e8eef0);background:transparent;border:1px solid #8e979e;border-radius:10px;cursor:pointer}
 
 /* On foot, cycling or free roaming the vehicle controls are irrelevant: hide them everywhere (HUD and Journey options). */
-body:is([data-avatar=foot],[data-avatar=bike],[data-avatar=ride],[data-mode=free]) :is(#hud #route-choices,#ff-button,#cluster,#speed-dial,#dwell,#mobile-buttons button,#drive-options #buttons,#drive-options #service-details,#drive-options .operation-control,#drive-options h3:nth-of-type(-n+2)){display:none!important}
-body:is([data-avatar=foot],[data-avatar=bike]) #hud #next-panel{display:none!important}
 /* Phone landscape: one tidy layout. Top-right strip (menu tools), left column (map, camera, doors/walk), bottom row (service actions), right stack (speed dial, speed, Stop/Go). */
-@media(max-height:500px) and (orientation:landscape){
- html.mobile #edge-tools{top:8px;right:calc(max(12px,env(safe-area-inset-right)) + var(--round) + 8px);flex-direction:row;gap:5px}
- html.mobile body #map-button{width:96px;height:96px}
- html.mobile #hud #hud-stack{top:62px!important;left:352px;right:12px;width:auto;transform:none;align-items:flex-start}
- html.mobile body:is([data-avatar=foot],[data-avatar=bike]) #hud #hud-stack{left:120px}
- html.mobile #hud #route-choices{left:146px;right:auto;bottom:max(14px,env(safe-area-inset-bottom));flex-direction:row;flex-wrap:nowrap;max-height:none;max-width:none;gap:5px}
- html.mobile #speed-dial{right:max(12px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 70px)}
- html.mobile #hud #cluster{bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--round) + 8px)}
-}
 
 /* ── Chooser: just the choices and one row of two buttons ── */
-#choose-screen .launch{gap:10px;flex-direction:row!important;align-items:stretch}
-#choose-screen .launch #choose-back{flex:0 0 auto;margin:0}
-#choose-screen .launch #begin{flex:1 1 auto;width:auto}
-html.mobile #choose-screen .launch{flex-direction:row!important;align-items:stretch}html.mobile #choose-screen .launch>*{flex:1 1 auto;width:auto}html.mobile #choose-screen .launch #choose-back{flex:0 0 auto}
-#choose-screen .launch>*{white-space:nowrap}
-body #choose-screen#choose-screen #begin span{display:inline}
 
 /* ── Shared settings / controls sheet ── */
 .panel-sheet{color:var(--hm-paper,#f4f1ea);font-size:14px;line-height:1.35}
@@ -531,7 +282,6 @@ html.mobile .hm-tag,html.mobile .hm-tip{display:none}
 .pm-list .mbtn::after,.hm-menu .mbtn::after,.hm-tool::after{display:none!important}
 .pm-list .mbtn .mbtn-label b{color:var(--hm-paper)!important}.pm-list .mbtn.focus .mbtn-label b{color:#0b0b10!important}
 .pm-list .mbtn.focus .mbtn-label small{color:#8a4a12!important;opacity:1}
-body[data-screen=paused] #clean-view,body[data-screen=paused] #edge-tools{display:none!important}
 .panel-sheet .music-picker{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5em 1em;padding:.55em 0;border-bottom:1px solid #ffffff14}
 .panel-sheet .music-picker label{padding:0}
 @media(max-width:760px){.pm-list{display:grid;grid-template-columns:1fr 1fr;gap:.2em .4em}.pm-list .mbtn{padding:.5em .8em;gap:.7em}.pm-list .mbtn-label b{font-size:1.1em}.pm-list .mbtn-label small{letter-spacing:.2em}}
@@ -556,41 +306,10 @@ body[data-screen=paused] #clean-view,body[data-screen=paused] #edge-tools{displa
 #menu#menu[data-stage=choose] #title-screen{display:block;position:absolute;inset:0;padding:0;cursor:default;font-size:clamp(12px,1.45vmin,18px);font-family:'PingFang HK','Noto Sans TC',system-ui,Arial,sans-serif}
 .journey .panel{all:unset;display:block}
 .journey h2{font-size:1.35em}.journey .panel>h2{margin:1em 0 .5em;font-size:.95em;letter-spacing:.14em;opacity:.85}.journey .panel>h2 small{font-size:.65em;letter-spacing:.3em;opacity:.55;margin-left:.6em}
-.journey .option-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0}.journey .option-row.two{grid-template-columns:repeat(3,minmax(0,1fr))}
-.journey .option-row button{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:.15em;min-height:0;padding:.7em .9em;text-align:left;color:var(--hm-paper);background:#ffffff12;border:0;border-radius:2px;box-shadow:none;cursor:pointer}
-.journey .option-row button i{font-style:normal;font-size:1.1em;opacity:.8}.journey .option-row button b{font-size:1.05em;font-weight:800;letter-spacing:.05em;color:inherit}.journey .option-row button small{font-size:.72em;letter-spacing:.2em;opacity:.55;color:inherit}
-.journey .option-row button[aria-pressed=true]{background:var(--hm-paper);color:#0b0b10}.journey .option-row button[aria-pressed=true]::before{content:'';position:absolute;top:0;bottom:0;left:0;width:.22em;background:var(--hm-accent)}.journey .option-row button[aria-pressed=true] small{opacity:.7}
-.journey .option-row button::after,.journey #begin::after{display:none!important}
 .journey #spawn-picker{margin-top:.6em}.journey #spawn-picker label{font-weight:700;font-size:.9em}.journey #spawn-picker select{width:100%;margin-top:.3em;padding:.5em;background:var(--hm-paper);color:#0b0b10;border:0;border-radius:4px}
-.journey .launch{display:flex;margin-top:1.2em}
-.journey #begin{flex:1;margin:0;padding:.9em 1.2em;border:0;border-radius:2px;background:var(--hm-accent)!important;color:#fff!important;font:800 1.1em/1 inherit;letter-spacing:.12em;box-shadow:none!important}
-.journey #begin span{font-size:.8em;opacity:.85;margin-left:.6em}
-.journey #begin:hover{filter:brightness(1.1)}
 /* Home panel host is a little wider for the journey sheet */
 
 /* ── HUD: slimmer, see-through stop board; map follows the theme ── */
-body #hud #next-panel{left:154px;right:auto;width:210px;max-width:210px;padding:5px 9px 6px;border-radius:12px;border:0!important;box-shadow:none!important;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-body[data-ui-theme=light] #hud #next-panel{background:#ffffff4d!important}
-body[data-ui-theme=dark] #hud #next-panel,body:not([data-ui-theme]) #hud #next-panel{background:#0a121a59!important}
-body #hud #next-panel h2{font-size:13px;margin:0 0 2px}body #hud #next-distance{font-size:10px}
-body #hud #board{gap:2px;margin-top:2px}body #hud #board .clock{font-size:10px}body #hud #board .clock b{font-size:11px}
-body #hud #board .cells{gap:3px}body #hud #board .cell{padding:1px 5px 2px;background:#ffffff1a!important;border-color:#ffffff26!important;border-radius:6px}
-body #hud #board .cell small{font-size:7px;letter-spacing:0}body #hud #board .cell b{font-size:14px}
-body #hud #board .load{font-size:9px}body #hud #board .load b{font-size:10px}
-body #hud #precision{margin-top:1px}
-@media(max-width:480px){body #hud #next-panel{left:112px;width:176px;max-width:176px}}
-@media(max-height:500px) and (orientation:landscape){body #hud #next-panel{left:120px;width:190px;max-width:190px}}
-body[data-ui-theme=light] #minimap{filter:invert(.92) hue-rotate(180deg) saturate(.85)}
-body[data-ui-theme=light] #hud #map-button{background:#ffffffb3!important}
-.pm-host .journey .option-row{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important;margin:0!important}
-.pm-host .journey .option-row.two{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-.pm-host .journey .option-row button{flex-direction:column!important;align-items:flex-start!important;min-height:0!important;padding:.7em .9em!important;background:#ffffff14!important;color:var(--hm-paper)!important;border:0!important;border-radius:2px!important;box-shadow:none!important;text-align:left!important}
-.pm-host .journey .option-row button *{color:inherit!important}
-.pm-host .journey .option-row button[aria-pressed=true]{background:var(--hm-paper)!important;color:#0b0b10!important}
-.pm-host .journey .option-row button[aria-pressed=true]::after{display:none!important}
-.pm-host .journey .option-row button[aria-pressed=true]::before{content:'';position:absolute;top:0;bottom:0;left:0;width:.22em;background:var(--hm-accent)}
-.pm-host .journey .option-row button b{white-space:normal!important}
-@media(max-width:760px){.pm-host .journey .option-row.two{grid-template-columns:1fr!important}}
 
 /* ── Menu sheets: keyboard highlight, full map, roomier stop banner ── */
 .pm-host .kf{outline:3px solid var(--hm-accent);outline-offset:3px;border-radius:4px}
@@ -608,12 +327,9 @@ body[data-ui-theme=light] #hud #map-button{background:#ffffffb3!important}
 .map-hint{position:absolute;right:12px;top:12px;display:flex;align-items:center;gap:.4em;padding:.4em .7em;font-size:12px;background:#0a0c12d9;pointer-events:none}
 .map-hint kbd{margin-left:.8em;padding:.15em .5em;background:var(--hm-paper);color:#0b0b10;border-radius:3px;font:800 .9em/1.2 system-ui,Arial,sans-serif}.map-hint kbd:first-child{margin-left:0}
 @media(max-height:560px){.map-legend{display:none}}
-body #hud #stop-banner{padding:.55em 1em .6em;gap:.25em;line-height:1.3;border-radius:10px}
-body #hud #stop-banner small{margin-top:.1em}
 .pm-host .panel-sheet{font-size:clamp(14px,1.9vmin,22px)}
 .pm-host .kk{min-height:clamp(3.4em,7vh,5.2em)}
 .pm-host .journey select[hidden]{display:none!important}
-.pm-host .journey .option-row button small{color:inherit!important;opacity:.7}
 
 /* ═══ Menu theme: light + dark, and no menu ever scrolls ═══
    Dark follows the loading screen (navy paper, white ink, cyan lines, orange accent); light is its paper/blue twin.
@@ -664,57 +380,30 @@ body[data-ui-theme] .kk.on{color:var(--m-ink);background:var(--m-fill2)}
 body[data-ui-theme] .kk em{color:var(--m-ok)}
 body[data-ui-theme] .kk.on.c-drive,body[data-ui-theme] .kb-legend .c-drive{border-color:var(--m-drive)}body[data-ui-theme] .kk.on.c-foot,body[data-ui-theme] .kb-legend .c-foot{border-color:var(--m-foot)}body[data-ui-theme] .kk.on.c-ui,body[data-ui-theme] .kb-legend .c-ui{border-color:var(--m-ui)}body[data-ui-theme] .kk.on.c-free,body[data-ui-theme] .kb-legend .c-free{border-color:var(--m-free)}
 body[data-ui-theme] .kb-legend .c-drive{color:var(--m-drive)}body[data-ui-theme] .kb-legend .c-foot{color:var(--m-foot)}body[data-ui-theme] .kb-legend .c-ui{color:var(--m-ui)}body[data-ui-theme] .kb-legend .c-free{color:var(--m-free)}
-body[data-ui-theme] .pm-host .journey .option-row button{background:var(--m-fill2)!important}
-body[data-ui-theme] .pm-host .journey .option-row button[aria-pressed=true]{background:var(--m-sel)!important;color:var(--m-sel-ink)!important}
 body[data-ui-theme] .journey #spawn-picker select,body[data-ui-theme] #spawn-location{background:var(--m-fill2);color:var(--m-ink);border:1px solid var(--m-line)}
-body[data-ui-theme] .pm-host .journey .option-row,body[data-ui-theme] .pm-host .journey .option-row.two{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 body[data-ui-theme] .map-legend,body[data-ui-theme] .map-hint{background:color-mix(in oklab,var(--m-bg) 90%,transparent);color:var(--m-ink)}
 body[data-ui-theme] .map-hint kbd{background:var(--m-sel);color:var(--m-sel-ink)}
 
 /* Journey options dialog + results report: columns, same palette, shrink-to-fit */
-body[data-ui-theme] #drive-options{background:color-mix(in oklab,var(--m-bg) 97%,transparent)!important;border-color:var(--m-line);overflow:hidden;width:min(1000px,calc(100vw - 24px));column-width:250px;column-gap:26px}
-body[data-ui-theme] #drive-options>*{break-inside:avoid;zoom:var(--fit,1)}body[data-ui-theme] #drive-options>h3{break-after:avoid}
-body[data-ui-theme] #drive-options #close-options{zoom:1}
-body[data-ui-theme] #drive-options h3{color:var(--m-ink)}
 body[data-ui-theme] #report{background:color-mix(in oklab,var(--m-bg) 97%,transparent)!important;overflow:hidden}
 body[data-ui-theme] #report>*{zoom:var(--fit,1)}
 body[data-ui-theme] #report-data b{color:var(--m-acc)}
-@media(max-width:760px){body[data-ui-theme] .pm-host .journey .option-row,body[data-ui-theme] .pm-host .journey .option-row.two{grid-template-columns:1fr 1fr!important}}
 body #load{overflow:hidden}
 /* Short landscape phones: list on the left, panel on the right, four choices per row, no icons — nothing scrolls. */
 @media(max-height:480px) and (orientation:landscape){
  body[data-ui-theme] :is(#pause-sheet#pause-sheet.pm,#home-sheet#home-sheet.pm){grid-template-columns:minmax(0,13em) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
  body[data-ui-theme] .pm-list{display:flex;flex-direction:column;align-self:center}
- body[data-ui-theme] .pm-host .journey .option-row,body[data-ui-theme] .pm-host .journey .option-row.two{grid-template-columns:repeat(4,minmax(0,1fr))!important}
- body[data-ui-theme] .pm-host .journey .option-row button i{display:none}
  body[data-ui-theme] :is(#pause-sheet#pause-sheet.pm,#home-sheet#home-sheet.pm){padding:6px 18px;gap:0 2vw}
  body[data-ui-theme] .pm-head{padding-bottom:.3em}body[data-ui-theme] .pm-logo{height:24px}body[data-ui-theme] .pm-title small{display:none}
  body[data-ui-theme] .pm-list .mbtn{padding:.25em .8em}
  body[data-ui-theme] :is(.pm-host,.pm-card){padding:.7em 1em}
- body[data-ui-theme] .pm-host .journey .option-row button{padding:.4em .7em!important}body[data-ui-theme] .pm-host .journey .option-row button small{display:none}
- body[data-ui-theme] .pm-host .journey .panel>h2{margin:.5em 0 .3em}body[data-ui-theme] .journey .launch{margin-top:.6em}body[data-ui-theme] .journey #spawn-picker{margin:.3em 0 0;font-size:.8em}body[data-ui-theme] #spawn-location{min-height:0;padding:.2em .4em}body[data-ui-theme] .journey #begin{padding:.6em 1em}
+ body[data-ui-theme] .pm-host .journey .panel>h2{margin:.5em 0 .3em}body[data-ui-theme] .journey #spawn-picker{margin:.3em 0 0;font-size:.8em}body[data-ui-theme] #spawn-location{min-height:0;padding:.2em .4em}
  body[data-ui-theme] .panel-sheet:has(>.srow){display:grid;grid-template-columns:1fr 1fr;column-gap:1.6em;align-content:start}body[data-ui-theme] .panel-sheet:has(>.srow)>h2{grid-column:1/-1;margin-bottom:.3em}
  body[data-ui-theme] .panel-sheet:has(>.srow)>.music-picker{grid-column:1/-1;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr)}body[data-ui-theme] .panel-sheet:has(>.srow)>.music-picker select{width:100%}
 }
 
 /* Journey options dialog in the Journey sheet's format: flat card, orange top rule, square fill tiles, letter-spaced headings. */
-body[data-ui-theme] #drive-options#drive-options{background:var(--m-bg2)!important;border:0;border-top:2px solid var(--m-acc);border-radius:0;box-shadow:0 24px 60px oklch(8% .02 248 / .5);backdrop-filter:none;color:var(--m-ink)}
-body[data-ui-theme] #drive-options::backdrop{background:color-mix(in oklab,var(--m-bg) 72%,transparent);backdrop-filter:blur(6px)}
-body[data-ui-theme] #drive-options#drive-options h2{font-size:1.35em;font-weight:700;letter-spacing:.1em}
-body[data-ui-theme] #drive-options#drive-options h3{font:700 .95em/1.2 inherit;letter-spacing:.14em;color:var(--m-ink);opacity:.85;border-top:1px solid var(--m-line)}
-body[data-ui-theme] #drive-options#drive-options :is(button,select,.operation-control){background:var(--m-fill2);border:0;border-radius:2px;color:var(--m-ink);box-shadow:none;font-weight:700;letter-spacing:.04em}
-body[data-ui-theme] #drive-options#drive-options :is(button:not(#close-options),.operation-control):hover{background:color-mix(in oklab,var(--m-fill2),var(--m-ink) 10%)}
-body[data-ui-theme] #drive-options#drive-options :is(button,select):is([aria-pressed=true],.on,.active){background:var(--m-sel);color:var(--m-sel-ink)}
-body[data-ui-theme] #drive-options#drive-options :is(.operation-control select,.music-picker select){background:var(--m-fill);border:1px solid var(--m-line)}
-body[data-ui-theme] #drive-options#drive-options :is(button[data-hotkey]::after,kbd){background:var(--m-sel);color:var(--m-sel-ink);border:0;border-radius:2px}
-body[data-ui-theme] #drive-options#drive-options button[data-hotkey]::after{background:var(--m-sel);color:var(--m-sel-ink);border:0;border-radius:2px;font-weight:800}
-body[data-ui-theme] #drive-options#drive-options .music-picker label{font-size:.9em;font-weight:700;letter-spacing:.06em}
-body[data-ui-theme] #drive-options#drive-options :is(#service-details summary,#journey-music-playing,#telemetry span,#score-panel small){color:var(--m-mute)}
-body[data-ui-theme] #drive-options#drive-options .theme-toggle{border-radius:2px;padding:.6em 1.1em}
 /* Graphics panel (src/graphics-panel.js) and the performance overlay. */
-#gfx-panel{position:fixed;top:calc(20px + var(--round));right:calc(max(12px,env(safe-area-inset-right)) + var(--round) + 14px);width:min(340px,calc(100vw - var(--round) - 40px));max-height:calc(100dvh - var(--round) - 40px);overflow:auto;z-index:20;pointer-events:auto;background:var(--ui-panel,#1d2a2eee);color:var(--ui-text,#edf4ed);border:1px solid var(--ui-reflection,#ffffff33);border-radius:14px;padding:12px 14px;font:13px/1.35 system-ui,-apple-system,sans-serif;box-shadow:0 6px 20px var(--ui-shadow,#0006);backdrop-filter:blur(10px)}
-#gfx-panel h3{margin:0 0 4px;font-size:15px}
-#gfx-panel h4{margin:12px 0 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
 .gfx-chips{display:flex;flex-wrap:wrap;gap:4px}
 .gfx-chips button{padding:4px 9px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;cursor:pointer;opacity:.85}
 .gfx-chips button.active{background:#2f8f8a;border-color:#2f8f8a;color:#fff;opacity:1}
@@ -734,11 +423,10 @@ body:is([data-town=on],[data-avatar=car]) #town-radar{display:block;visibility:v
 #town-radar canvas{width:100%;height:100%}
 #town-radar b{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#0d1214;color:#fff;font:bold 12px/20px Arial,sans-serif;text-align:center}
 #town-radar i{position:absolute;left:50%;top:50%;width:0;height:0;margin:-9px 0 0 -7px;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:16px solid #ffd54a;filter:drop-shadow(0 0 2px #000)}
-body[data-town=on] #map-button,body[data-town=on] #next-panel,body[data-town=on] #route-choices,body[data-town=on] #mobile-buttons,body[data-town=on] #ff-button,body[data-town=on] #cluster{display:none!important}
 @media(max-width:650px){body:is([data-town=on],[data-avatar=car]) #town-radar{width:130px;height:130px;left:10px;bottom:10px}}
 
 /* Road vehicles have their own controls on both town and free-roam starts. */
-body:is([data-town=on],[data-avatar=car])[data-screen=driving] :is(#edge-tools,#next-panel,#map-button,#route-choices,#speed-dial,#cluster,#route-strip,#mobile-buttons,#dwell,#identity,#instruction){display:none!important}
+body:is([data-town=on],[data-avatar=car])[data-screen=driving] :is(#identity){display:none!important}
 body:not([data-screen=driving]) :is(#town-bar,#town-radar){display:none!important}
 body:is([data-town=on],[data-avatar=car]) #town-bar{width:max-content;max-width:calc(100vw - 106px);justify-content:center;align-items:center;flex-wrap:wrap;gap:5px}
 #town-bar select,#town-bar output{border-radius:7px;background:#152024ed;color:#e7f0eb;font:600 13px system-ui;padding:6px;border:1px solid #ffffff44}
@@ -749,12 +437,10 @@ body[data-avatar=car] #town-bar [data-act=drive],body:not([data-avatar=car]) #to
 #vehicle-picker select{background:var(--m-fill2);color:var(--m-ink);padding:.35em;border:1px solid var(--m-line);border-radius:4px}
 html.mobile body[data-avatar=car] #joystick,html.mobile body[data-avatar=car] :is(#pad-brake,#pad-fast){display:block}
 html.mobile body[data-avatar=car] #touch-pad button:not(#pad-brake,#pad-fast){display:none!important}
-html.mobile body.clean-view[data-avatar=car][data-screen=driving] :is(#joystick,#pad-brake,#pad-fast){visibility:visible!important}
 #pad-fast{right:calc(max(12px,env(safe-area-inset-right)) + var(--round) + 10px);bottom:max(14px,env(safe-area-inset-bottom))}
 #pad-brake{right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom))}
 html.mobile body[data-avatar=car] #town-radar{width:88px;height:88px;bottom:140px}
 @media(max-width:650px){#town-bar button,#town-bar select{padding:6px 8px}}
-body:is([data-town=on],[data-avatar=car])[data-screen=driving] #hud #mobile-buttons{display:none!important}
 #hud #town-bar select{width:auto;max-width:12em}
 
 .map-comparison-link{pointer-events:auto;color:inherit;font-weight:700;text-decoration:underline;padding:4px 0}
@@ -782,10 +468,7 @@ body[data-screen=driving] #car-radio{display:block;visibility:visible;position:a
 #control-room .car-radio-controls{position:absolute;z-index:20;top:100%;left:0;right:0;background:#152025fa;border-radius:0 0 8px 8px}
 
 @media(max-width:740px) and (orientation:portrait){
-  #hud>#car-radio{left:12px;right:auto;top:var(--below-route,160px);width:min(282px,calc(100vw - var(--round) - 36px))}
-  body.clean-view #hud>#car-radio{top:12px}/* nothing above it once Hide is on: up beside the Show button, clear of the view */
-  #hud:has(>#car-radio) #hud-stack #toast{top:max(22vh,calc(var(--below-route,160px) + 72px))!important}
-  html.mobile #hud:has(>#car-radio) #hud-stack #instruction{top:max(calc(22vh + 44px),calc(var(--below-route,160px) + 116px))!important}
+  #hud>#car-radio{left:12px;right:auto;top:var(--below-route,160px);width:min(282px,calc(100vw - var(--round) - 36px))}/* nothing above it once Hide is on: up beside the Show button, clear of the view */
 }
 @media(max-height:500px) and (orientation:landscape){
   html.mobile #hud>#car-radio{top:calc(var(--round) + 16px);right:12px;width:210px}
@@ -796,22 +479,10 @@ body[data-screen=driving] #car-radio{display:block;visibility:visible;position:a
 /* The menu opens over a film of the game itself while the world is built behind it. */
 #film{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transition:opacity .8s}#film.done{opacity:0}
 /* Five kinds of weather: side by side where there is room, the odd one across the row where there are two columns. */
-@media(min-width:821px){html:not(.mobile) body[data-ui-theme] #choose-screen#choose-screen#choose-screen .option-row[data-for=condition],html:not(.mobile) body[data-ui-theme] .panel-sheet .option-row[data-for=condition]{grid-template-columns:repeat(5,minmax(0,1fr))!important}}
-html.mobile body[data-ui-theme] .pm-host .panel-sheet.journey .option-row:is([data-for=condition],[data-for=mode]){grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-rows:min-content;gap:6px!important}
-html.mobile body[data-ui-theme] .option-row[data-for=condition] button:last-child{grid-column:span 2}
-html.mobile body[data-ui-theme] .pm-host .panel-sheet.journey .option-row:is([data-for=condition],[data-for=mode]) button{padding:7px 8px!important;min-height:0!important}
 #spawn-picker{display:flex;align-items:center;gap:10px;margin:8px 0}#spawn-picker[hidden]{display:none}#spawn-picker select{flex:1;min-width:0;min-height:40px}
 /* Driving needs none of the walking controls. */
 html.mobile body:is([data-mode=service],[data-mode=control]) #touch-pad{display:none}
-#home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]){gap:6px!important}
-#home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button b{font-size:15px!important;letter-spacing:0!important;overflow-wrap:normal!important}
-#home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button{padding-inline:9px!important}
-html:not(.mobile) #home-sheet#home-sheet#home-sheet .journey .option-row[data-for=mode]{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-html.mobile #home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button b{font-size:13px!important}
-html.mobile #home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button small{font-size:10px!important}
 /* Phones: frosted glass makes the chip blur the moving picture behind every button and panel, each frame, at the screen's full sharpness. Plain panels, a little more solid. */
 html:is(.mobile,.lite) *,html:is(.mobile,.lite) *::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html:is(.mobile,.lite) body[data-ui-theme=light]{--ui-panel:oklch(97% .015 235 / .84)}
 html:is(.mobile,.lite) body[data-ui-theme=dark]{--ui-panel:oklch(25% .04 246 / .84)}
-html:is(.mobile,.lite) body[data-ui-theme=light] #hud #next-panel{background:oklch(97% .015 235 / .72)!important}
-html:is(.mobile,.lite) body[data-ui-theme=dark] #hud #next-panel,html:is(.mobile,.lite) body:not([data-ui-theme]) #hud #next-panel{background:oklch(20% .03 246 / .72)!important}

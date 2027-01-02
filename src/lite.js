@@ -10,12 +10,13 @@ export function setLite(on){writeSetting('sgmts-lite',on?'1':'0');const url=new 
 
 // Call before anything is compiled. Shadows: four looks instead of seventeen. Rough surfaces (nearly all): no highlight, and the sky's general light
 // in place of a reflection too blurred to tell from it.
-export function simplerLight(chunks=T.ShaderChunk){
+// The full version keeps every highlight: headlamps on a dark road need them.
+export function simplerLight(chunks=T.ShaderChunk,highlights=false){
  const swap=(name,from,to)=>{if(!chunks[name].includes(from))throw new Error('Lite: three.js has changed in '+name);chunks[name]=chunks[name].replace(from,to);};
  swap('shadowmap_pars_fragment','shadow = texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z );',`vec2 texel=1./shadowMapSize,at=shadowCoord.xy*shadowMapSize-.5,part=fract(at),uv=(floor(at)+.5)*texel;
    shadow=mix(mix(texture2DCompare(shadowMap,uv,shadowCoord.z),texture2DCompare(shadowMap,uv+vec2(texel.x,0.),shadowCoord.z),part.x),
     mix(texture2DCompare(shadowMap,uv+vec2(0.,texel.y),shadowCoord.z),texture2DCompare(shadowMap,uv+texel,shadowCoord.z),part.x),part.y);`);
- swap('lights_physical_pars_fragment','reflectedLight.directSpecular += irradiance * BRDF_GGX(','if ( material.roughness < .6 ) reflectedLight.directSpecular += irradiance * BRDF_GGX(');
+ if(!highlights)swap('lights_physical_pars_fragment','reflectedLight.directSpecular += irradiance * BRDF_GGX(','if ( material.roughness < .6 ) reflectedLight.directSpecular += irradiance * BRDF_GGX(');
  swap('lights_fragment_maps','radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );','radiance += material.roughness < .6 ? getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) : iblIrradiance * RECIPROCAL_PI;');
 }
 
@@ -64,20 +65,22 @@ export async function recordShapes(scene){
  for(const [g,{key,flat,scale}] of shapes(scene))add(g,key,(flat?.004:.016)/scale,flat?['LockBorder']:[],flat?.02:.12);
  return out;
 }
-// Returns [triangles before, after] of what was changed.
-export function lighterShapes(scene,record){
+// Returns [triangles before, after] of what was changed. `keep`: what a computer shows from an arm's length away stays as it was made.
+export function lighterShapes(scene,record,keep=/^$/){
  const sum=[0,0];if(!record)return sum;
  const change=(g,key)=>{const short=record[key];if(!short)return;sum[0]+=g.index.count/3;sum[1]+=short.length/3;g.setIndex(new T.BufferAttribute(short,1));};
- for(const [g,{key}] of shapes(scene))change(g,key);
+ for(const [g,{key}] of shapes(scene))if(!keep.test(key))change(g,key);
  return sum;
 }
 
+// The full version: nothing goes before it is a speck in the haze.
+export const fullReach=(height,radius=0)=>height>40?Infinity:420+Math.min(900,height*80)+Math.min(500,radius*1.5);
 // How far a thing of this height is worth drawing: until it is some three points tall on the screen.
 export const liteReach=(height,radius=0)=>height>40?Infinity:60+Math.min(600,height*60)+Math.min(260,radius*1.2);
 
 // Hundreds of bins, hedges or posts in one piece are drawn whole even if only one is near. Here only the near ones are sent.
 // The full list stays in `all`; `count` and the order change, so the copies must carry no numbers of their own.
-export function nearCopies(scene){
+export function nearCopies(scene,reachOf=liteReach){
  const list=[],size=new T.Vector3(),sphere=new T.Sphere(),m4=new T.Matrix4();
  const sharing=new Map();scene.updateMatrixWorld();
  scene.traverse(m=>{if(m.isInstancedMesh)sharing.set(m.instanceMatrix,[...sharing.get(m.instanceMatrix)??[],m]);});
@@ -91,7 +94,7 @@ export function nearCopies(scene){
   if(tall>12||list.some(o=>o.m.instanceMatrix===m.instanceMatrix))return;
   m.computeBoundingSphere();m.computeBoundingBox?.();// of all of them: three must not measure only the near ones
   const twins=sharing.get(m.instanceMatrix).filter(o=>o!==m);for(const o of twins){o.computeBoundingSphere();o.computeBoundingBox?.();}// a railing and its see-through stand-in
-  list.push({m,twins,n,at,reach:liteReach(tall),all:m.instanceMatrix.array.slice(),colours:m.instanceColor?.array.slice()});
+  list.push({m,twins,n,at,reach:reachOf(tall),all:m.instanceMatrix.array.slice(),colours:m.instanceColor?.array.slice()});
  });
  let turn=0;const last=new T.Vector3(1e9,0,0);let pending=0;
  const pick=({m,twins,n,at,reach,all,colours})=>{let c=0;const A=m.instanceMatrix.array,C=m.instanceColor?.array;
@@ -105,11 +108,11 @@ export function nearCopies(scene){
 // The cab's mirrors are thumbnails: they get the tram, the ground and what is large, on a layer of their own. Everything else cost them as much as the
 // main picture. Lamps and sun join the layer too, or every surface would need a second program.
 export const MIRROR=3;
-export function mirrorView(scene,own=[]){
+export function mirrorView(scene,own=[],trees=false){
  const box=new T.Box3(),mine=new Set();for(const root of own)root.traverse(o=>mine.add(o));
  scene.traverse(o=>{
   if(o.isLight){o.layers.enable(MIRROR);return;}if(!o.isMesh||o.isSkinnedMesh)return;
-  if(mine.has(o)||o.material?.isShaderMaterial||o.name==='Modern shells'){o.layers.enable(MIRROR);return;}
+  if(trees&&/^leaf-tree/.test(o.name)||mine.has(o)||o.material?.isShaderMaterial||o.name==='Modern shells'){o.layers.enable(MIRROR);return;}
   if(o.isInstancedMesh||o.matrixAutoUpdate||/vegetation|leaf|illumination|joint|sign|screen/i.test(o.name))return;
   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
   const high=box.max.y-box.min.y,wide=Math.hypot(box.max.x-box.min.x,box.max.z-box.min.z);
