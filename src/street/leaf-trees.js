@@ -2,6 +2,7 @@
 // carrying sprays of painted leaf cards. Card normals point out of the crown, so light wraps around the mass while the cards
 // break its outline. Every tree in the city goes through here. Close trees are whole; far ones are a few leaf clusters.
 import * as T from 'three';
+import {LITE} from '../lite.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {FX,FX_LIB,FX_LEAF} from '../look-trial.js';
 
@@ -84,7 +85,7 @@ function sprays(out,{cards,size,shell,core=0,at=[0,0,0],scale=[1,1,1],seed=8713,
   out.idx.push(o,o+1,o+2,o,o+2,o+3);
  }
  if(core){
-  const body=new T.OctahedronGeometry(core,1),b=body.attributes.position,o=out.pos.length/3;
+  const body=new T.OctahedronGeometry(core,LITE?0:1),b=body.attributes.position,o=out.pos.length/3;
   for(let i=0;i<b.count;i++){p.fromBufferAttribute(b,i);n.copy(p).normalize();put(p,n,.5/COLUMNS,.5,-dark);out.idx.push(o+i);}
   body.dispose();
  }
@@ -221,7 +222,7 @@ function leafage(){
 }
 const barkMaterial=()=>wood??=new T.MeshStandardMaterial({vertexColors:true,roughness:.95});
 
-const NEAR=58,MID=150,FAR=640,SHRUB=170;// MID: ready-made trees only
+const NEAR=LITE?40:58,MID=LITE?40:150,FAR=640,SHRUB=LITE?105:170;// MID: ready-made trees only
 // items: {x,y,z,h (height m), r (crown radius m), shrub}. features: ready-made shapes by species id (feature-trees.js), drawn in place of the
 // painted ones when close. update(camera) refills the visible instances when the view changes.
 export function createLeafTrees(items,features=new Map()){

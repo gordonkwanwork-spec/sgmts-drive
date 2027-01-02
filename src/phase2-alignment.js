@@ -158,7 +158,7 @@ export const PHASE2_A9_PLATFORMS = [a9Stop,westBoarding].flatMap((carriageway,i)
  const x=2*terminalRadius*i, edge=x+side*carriageway.platformEdge;
  return {number:2*i+j+1,line:i+1,s:carriageway.s,side,edge,back:edge+side*carriageway.width};
 }));
-const atGradeY = 2.2, entranceY = 3.52, descentStart = 20, gradeEasing = 16;
+const atGradeY = 2.2, entranceY = 3.52, descentStart = 20, gradeEasing = 19;
 const branchSegments = [line(fork,entrance)];
 const descentLength = sumLengths(branchSegments)-descentStart;
 const maxGrade = (entranceY-forkY)/(descentLength-gradeEasing);

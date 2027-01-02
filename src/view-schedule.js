@@ -27,7 +27,7 @@ export function cabSchedule(rate=0){
    return true;
   }
   if(now<next)return false;
-  next=Math.max(now,next+1000/24);
+  next=rate?now+1000/rate:Math.max(now,next+1000/24);
   return true;
  };
 }
@@ -95,7 +95,7 @@ export function cutUp(mesh,cell=240){
 // `small`: phones also drop small things early and have big ones cut up. Everywhere, low buildings and flat land go only at `limit`, where the haze
 // has already taken them, whatever the load: a row of houses that turns up at 600 m is seen turning up. Towers and hills never go.
 // `sight` (unseen.js): what stands wholly behind something else from this stretch of line is not drawn either.
-export function detailCull(scene,small=true,sight=null){
+export function detailCull(scene,small=true,sight=null,reachOf=detailReach){
  const things=[],box=new T.Box3(),size=new T.Vector3(),fixed=[],stays=new Set();
  scene.traverse(mesh=>{if(mesh.isMesh&&!mesh.isSkinnedMesh&&!mesh.matrixAutoUpdate&&mesh.frustumCulled&&!mesh.children.length)fixed.push(mesh);});
  const lasting=m=>m.userData.cityTerrain||/terrain|building|house|lowrise|midrise|tower|podium/i.test(m.name+' '+(m.userData.category??''));
@@ -104,7 +104,7 @@ export function detailCull(scene,small=true,sight=null){
   if(!own.boundingBox)own.computeBoundingBox();
   if(own.boundingBox.isEmpty())continue;
   box.copy(own.boundingBox).applyMatrix4(mesh.matrixWorld).getSize(size);
-  const sphere=box.getBoundingSphere(new T.Sphere()),reach=!small||stays.has(mesh)||lasting(mesh)?Infinity:detailReach(size.y,sphere.radius);
+  const sphere=box.getBoundingSphere(new T.Sphere()),reach=!small||stays.has(mesh)||lasting(mesh)?Infinity:reachOf(size.y,sphere.radius);
   if(size.y<=40||sight)things.push({mesh,sphere,reach,tall:size.y>40,mask:mesh.layers.mask,box:box.clone(),off:false});
  }
  sight?.adopt(things);

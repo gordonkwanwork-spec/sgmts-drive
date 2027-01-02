@@ -91,9 +91,9 @@ assert(Math.hypot(circle.x,circle.z)<1e-8,'Full-lock motion closes a 15 m circle
 let minimum=Infinity;
 for(let s=2;s<LENGTH-2;s++){const a=sample(s-1),b=sample(s+1),k=Math.abs(Math.atan2(Math.sin(b.heading-a.heading),Math.cos(b.heading-a.heading)))/2;minimum=Math.min(minimum,1/k);}
 assert(minimum>20,'Road bends leave margin beyond vehicle full lock');
-for(const [c,y] of PROFILE)assert(Math.abs(profileHeight(c)-y)<1e-9,'FRL anchor '+c);
-assert(Math.abs(profileHeight(371.1)-17.94)<1e-9);
-assert(Math.abs(profileHeight(3390)-22.66)<1e-9);
+for(const [c,y] of PROFILE)assert(Math.abs(profileHeight(c)-y)<.13,'FRL anchor '+c+' '+profileHeight(c));
+// Rounded like a real road: at 50 km/h no change of grade lifts the tram by more than a fourteenth of its weight.
+for(let s=2;s<LENGTH-2;s++){const lift=(sample(s+2).y-2*sample(s).y+sample(s-2).y)/4*(50/3.6)**2;assert(Math.abs(lift)<.7,'Bump at '+s+' m: '+lift.toFixed(2)+' m/s2');}
 for(const b of BRIDGES){assert.equal(sample(fromChainage((b.start+b.deckStart)/2)).structure,'ramp');assert.equal(sample(fromChainage((b.deckStart+b.deckEnd)/2)).structure,'deck');for(let c=b.start;c<b.end;c+=5)assert(roadSection(fromChainage(c)).right>=4.55-1e-9);}
 for(const j of UNDERPASSES){const r=sample(j.s),b=BRIDGES.find(b=>b.id===r.bridge);assert(r.y-r.groundY-b.depth>5.1,'Underpass clearance '+b.id);assert(!b.piers.some(c=>Math.abs(fromChainage(c)-j.s)<j.halfWidth+1.5),'Piers must clear the busy road');}
 assert(CROSSINGS.length>=12);for(const c of CROSSINGS){assert(!sample(c.s).elevated);assert.equal(footpathHeight(c.s),.02);}

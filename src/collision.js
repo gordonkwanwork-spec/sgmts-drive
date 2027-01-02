@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {LITE} from './lite.js';
 import {computeBoundsTree,acceleratedRaycast} from 'three-mesh-bvh';
 
 // Real-geometry collision for the walking driver and third-person cameras: BVH raycasts against solid meshes.
@@ -13,7 +14,7 @@ function worldSphere(m){
  return sphere.copy(s).applyMatrix4(m.matrixWorld);
 }
 
-// Everything under `skip` (people, bikes, birds, sky) is walk-through; so is planting and ground paint.
+// Everything under `skip` (people, bikes, sky) is walk-through; so is planting and ground paint.
 export function collectSolids(scene,skip){
  const soft=new Set();for(const root of skip)root?.traverse(n=>soft.add(n));
  moving.clear();grid.clear();const geometries=new Set();
@@ -109,12 +110,18 @@ export function wallSlide(p,dx,dz){
  return {x:0,z:0,hit:true};
 }
 
-// Third-person camera: never behind a wall. Pulls in immediately, eases back out.
-let reach=Infinity;
-export function clearView(focus,camera,ignore,dt){
+// Third-person camera: never behind a wall. `ahead` is where a vehicle will be in a moment: the camera starts easing in for what is in the way there,
+// instead of snapping when it arrives (under the viaduct after A1 it dropped 2.6 m in one frame, which felt like a bump). Eases back out.
+let reach=Infinity,pull=0,here=0,later=0,looked=false;
+export function clearView(focus,camera,ignore,dt,ahead=null){
  const offset=camera.clone().sub(focus),len=offset.length();if(len<.01)return camera;
- const dir=offset.divideScalar(len),hit=castSolid(focus,dir,len+.35,ignore),allowed=hit?Math.max(.5,hit.distance-.35):len;
- reach=allowed<reach?allowed:reach+(allowed-reach)*Math.min(1,dt*3);
+ const dir=offset.divideScalar(len),free=from=>{const hit=castSolid(from,dir,len+.35,ignore);return hit?Math.max(.5,hit.distance-.35):len;};
+ // Lite: one of the two looks each frame, the other from the frame before.
+ const both=!LITE||!ahead||!Number.isFinite(reach);looked=!looked;if(both||looked)here=free(focus);if(ahead&&(both||!looked))later=free(focus.clone().add(ahead));
+ const allowed=Math.min(len,here),goal=ahead?Math.min(allowed,later):allowed;
+ if(!Number.isFinite(reach)){reach=goal;pull=0;}
+ // A spring without overshoot: starts and stops gently.
+ const step=Math.min(dt,.1);pull+=(9*(goal-reach)-6*pull)*step;reach+=pull*step;if(reach>allowed){reach=allowed;pull=Math.min(0,pull);}
  return focus.clone().addScaledVector(dir,Math.min(len,reach));
 }
 export const resetView=()=>{reach=Infinity;};

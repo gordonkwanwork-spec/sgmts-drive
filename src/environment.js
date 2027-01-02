@@ -30,6 +30,8 @@ import {SITE as DEPOT_SITE,paved as depotPaved,corridorClear,BUILDINGS as DEPOT_
 import {buildSewagePlants} from './sewage-plant.js';
 import {pointInPolygon} from './lots/wand.js';
 import {lotMaterials} from './lots/massing.js';
+import {LITE} from './lite.js';
+import {cutUp,UNSEEN} from './view-schedule.js';
 import * as T from 'three';
 // ponytail: phones draw a shorter scenery distance (the fog hides most of the difference).
 let sceneryScale=1;export const setSceneryScale=k=>{sceneryScale=k;};// the governor sheds distance under load
@@ -117,6 +119,19 @@ export function lampFade(distances,count,range=140,band=14){
 export function treeLight(v,lamps,radius=18){
  let glow=0;for(const l of lamps){const dy=l.y-v.y;if(dy<-2||dy>15)continue;const d2=(v.x-l.x)**2+(v.z-l.z)**2;glow=Math.max(glow,Math.exp(-d2/(radius*radius))*.8);}
  return glow;
+}
+// The triangles of a surface that some lamp may reach, or null. cells: lamps by 50 m square.
+export function litPart(surface,matrix,cells){
+ const p=surface.attributes.position,ix=surface.index?.array,n=ix?ix.length:p.count,keep=[],v=new T.Vector3(),R=55;
+ for(let i=0;i<n;i+=3){
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;const q=[0,1,2].map(k=>ix?ix[i+k]:i+k);
+  for(const k of q){v.fromBufferAttribute(p,k).applyMatrix4(matrix);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);z0=Math.min(z0,v.z);z1=Math.max(z1,v.z);}
+  let lit=false;
+  for(let a=Math.floor((x0-R)/50);a<=Math.floor((x1+R)/50)&&!lit;a++)for(let b=Math.floor((z0-R)/50);b<=Math.floor((z1+R)/50)&&!lit;b++)
+   lit=!!cells.get(a+','+b)?.some(l=>l.x>x0-R&&l.x<x1+R&&l.z>z0-R&&l.z<z1+R);
+  if(lit)keep.push(...q);}
+ if(!keep.length)return null;if(keep.length===n)return surface;
+ const part=new T.BufferGeometry();for(const name in surface.attributes)part.setAttribute(name,surface.attributes[name]);part.setIndex(keep);return part;
 }
 export function pavementLight(v,lamps){
  let glow=0;
@@ -1050,11 +1065,11 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
  const nightMeshes=[[nightParts.fixture,mats.lamp,true],[nightParts.post,mats.metal,true],[nightParts.led,new T.MeshBasicMaterial({color:0xfff2d8}),false],[nightParts.glow,new T.MeshBasicMaterial({map:new T.CanvasTexture(spill),transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}),false]].map(([list,mat,day])=>{const m=new T.Mesh(mergeGeometries(list),mat);m.name='Station night lighting';m.visible=day;m.userData.nightOnly=!day;m.castShadow=day&&mat===mats.metal;scene.add(m);return m;});
  // ponytail: fixed baked pavement illumination keeps every lamp on without
  // hundreds of realtime lights on mobile; dynamic shadows still come from headlights.
- const tessellate=new TessellateModifier(4,8);
+ const tessellate=new TessellateModifier(LITE?6:4,8);
  const plotTessellate=new TessellateModifier(10,4);
  yield;
  scene.updateMatrixWorld(true);scene.traverse(m=>{if(!m.isMesh||m.isInstancedMesh||!m.material?.map||![roadTex,...pavers].includes(m.material.map))return;const p=m.geometry.attributes.position,uv=[];for(let i=0;i<p.count;i++){const v=new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);const scale=pavers.includes(m.material.map)?5:3.2;uv.push(v.x/scale,v.z/scale);}m.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));});
- const nightSurfaces=[];let nightBaked=false;
+ const nightSurfaces=[],nightPieces=[];let nightBaked=false,nightTurn=0;
  function ensureNightOverlays(){
   if(nightBaked)return;nightBaked=true;
   scene.updateMatrixWorld(true);scene.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&([roadTex,...pavers].includes(m.material?.map)||m===cycle||['Hung Shui Kiu regional plaza','A2 riverside square','Elevated cycle connection','Plot paving','A1 island hardstanding','A2 commercial forecourt'].includes(m.name)||m.material===mats.grass||m.material===terrainMaterial))nightSurfaces.push(m);});// grass verges and corners are lit too
@@ -1069,11 +1084,18 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
    let surface=m.geometry;
    if(m.userData.cityTerrain){const p=surface.attributes.position,ix=surface.index.array,keep=[];for(let i=0;i<ix.length;i+=3){const x=(p.getX(ix[i])+p.getX(ix[i+1])+p.getX(ix[i+2]))/3,z=(p.getZ(ix[i])+p.getZ(ix[i+1])+p.getZ(ix[i+2]))/3;let lit=false;for(let a=-1;a<=1&&!lit;a++)for(let b=-1;b<=1&&!lit;b++)lit=(lightCells.get((Math.floor(x/50)+a)+','+(Math.floor(z/50)+b))||[]).some(l=>(l.x-x)**2+(l.z-z)**2<45**2);if(lit)keep.push(ix[i],ix[i+1],ix[i+2]);}surface=surface.clone();surface.setIndex(keep);}
    const isPlot=m.name==='Plot paving',isHardstand=isPlot||m.name==='A1 island hardstanding'||m.name==='A2 commercial forecourt';
+   // No lamp throws light further than 55 m (pavementLight): ground beyond that is neither cut up nor worked out.
+   if(!isHardstand)surface=litPart(surface,m.matrixWorld,lightCells);
+   if(!surface)continue;
+   const known=new Map();// a corner belongs to some six triangles: work its light out once
    const geo=(isPlot?plotTessellate:tessellate).modify(surface),p=geo.attributes.position,colors=new Float32Array(p.count*3),base=m.material.color;
-   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);const near=surfaceLampCells.get(Math.floor(v.x/60)+','+Math.floor(v.z/60))||[];let glow=pavementLight(v,near)*((m.material===mats.grass||m.material===terrainMaterial)?.34:m.material?.map===roadTex?2.35:pavers.includes(m.material?.map)?1.55:1.35);if(isHardstand)glow=Math.max(glow,isPlot?.08:.1);colors[i*3]=glow*base.r;colors[i*3+1]=glow*base.g*.94;colors[i*3+2]=glow*base.b*.83;}
+   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);const near=surfaceLampCells.get(Math.floor(v.x/60)+','+Math.floor(v.z/60))||[];const at=(Math.round(v.x*16)+2**18)*2**32+(Math.round(v.z*16)+2**18)*2**12+(Math.round(v.y*16)&4095);let glow=known.get(at);if(glow===undefined)known.set(at,glow=pavementLight(v,near));glow*=((m.material===mats.grass||m.material===terrainMaterial)?.34:m.material?.map===roadTex?2.35:pavers.includes(m.material?.map)?1.55:1.35);if(isHardstand)glow=Math.max(glow,isPlot?.08:.1);colors[i*3]=glow*base.r;colors[i*3+1]=glow*base.g*.94;colors[i*3+2]=glow*base.b*.83;}
    geo.setAttribute('color',new T.BufferAttribute(colors,3));
+   // Light that adds nothing (under one step of the screen's 255) is not drawn: a third to a half of these triangles.
+   {const lit=i=>colors[i*3]>.0008,ix=geo.index?.array,n=ix?ix.length:p.count,keep=[];for(let i=0;i<n;i+=3){const a=ix?ix[i]:i,b=ix?ix[i+1]:i+1,c=ix?ix[i+2]:i+2;if(lit(a)||lit(b)||lit(c))keep.push(a,b,c);}if(!keep.length)continue;geo.setIndex(keep);}
    const material=new T.MeshBasicMaterial({map:m.material.map,vertexColors:true,transparent:true,opacity:.30,blending:T.AdditiveBlending,depthWrite:false,side:m.material.side,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
    const overlay=new T.Mesh(geo,material);overlay.name='Fixed night illumination';overlay.visible=false;overlay.updateMatrix();overlay.matrixAutoUpdate=false;m.add(overlay);overlay.updateMatrixWorld(true);m.userData.nightOverlay=overlay;
+   if(LITE)for(const piece of cutUp(overlay,120)??[overlay]){piece.geometry.boundingSphere??piece.geometry.computeBoundingSphere();nightPieces.push({piece,sphere:piece.geometry.boundingSphere.clone().applyMatrix4(overlay.matrixWorld)});}
   }
  }
  if(!lazyNight)ensureNightOverlays();
@@ -1083,7 +1105,7 @@ for(const curve of [terminalCurve,depotCurve,depotExitCurve(depotCurve.getPointA
  // Rain: darker, glossier road and paving so sky reflections read as wet surfaces.
  const wetSet=[mats.road,mats.walk,mats.walkGrey,mats.walkBuff].filter(Boolean).map(m=>({m,rough:m.roughness,color:m.color.clone()}));
  return {roadGrade:streetGrade,poseLift(lift,...args){const pose=pedestrianLiftPoses.get(lift);if(pose)pose(...args);else poseLift(lift,...args);},parkingEntrance,hills,plazaDecor,squareLife,groups,plots,fences,trees,lampPositions,plantings,windTime,bins,drivePosts:furnished.drivePosts,network:furniture.network,signals:furnished.signals,citySignals,furnitureErrors:furnished.errors,gullies:GULLIES,weirs:WEIRS,weather(rain){for(const {m,rough,color} of wetSet){m.roughness=rain?rough*.38:rough;m.color.copy(color).multiplyScalar(rain?.72:1);}},setNight(on){if(on)ensureNightOverlays();parkingEntrance.setNight(on);setCanopyTreesNight(on);fountain.userData.setNight(on);poseLift?.setNight?.(on);setHungShuiKiuNight(on);setA2GardensNight(on);setSquareLifeNight(on);setParkLampNight(on);setKitNight(on);plazaAssets.setNight(on);craneBeacon.emissiveIntensity=on?2.5:0;PLANT_NIGHT.value=on?1:0;nightSurfaces.forEach(m=>{if(m.userData.nightOverlay)m.userData.nightOverlay.visible=on;});nightMeshes.forEach(m=>{if(m.userData.nightOnly)m.visible=on;});glass.emissive.set(on?0xffc27a:0);glass.emissiveIntensity=on?.5:0;mats.concrete.emissive.setHex(on?0xb9c9de:0);mats.concrete.emissiveIntensity=on?.14:0;mats.kerb.emissive.setHex(on?0xc8c2b4:0);mats.kerb.emissiveIntensity=on?.16:0;mats.channel.emissive.setHex(on?0x9aa4b2:0);mats.channel.emissiveIntensity=on?.14:0;mats.galvanised.emissive.setHex(on?0xb8cbe0:0);mats.galvanised.emissiveIntensity=on?.18:0;mats.metal.emissive.setHex(on?0x7e92a8:0);mats.metal.emissiveIntensity=on?.18:0;mats.teal.emissive.setHex(on?0x5c8f83:0);mats.teal.emissiveIntensity=on?.18:0;mats.yellow.emissive.set(on?0xffcf22:0);mats.yellow.emissiveIntensity=on?.26:0;mats.tactile.emissive.set(on?0xd9b12a:0);mats.tactile.emissiveMap=mats.tactile.map;mats.tactile.emissiveIntensity=on?.22:0;for(const m of [mats.lookRight,mats.lookLeft]){m.emissive.set(on?0xffffff:0);m.emissiveMap=m.map;m.emissiveIntensity=on?.22:0;}},nightMaterials:[mats.lamp,...windowMats],markingMaterial:mats.white,materials:mats,update(s,time=0,eye){
-  plazaDecor.root.visible=Math.abs(STOPS[1].s-s)<650;for(const g of plazaDecor.bannerGroups)g.visible=Math.abs(g.userData.s-s)<650;windTime.value=time;for(const mesh of plantMeshes){const d=Math.abs(mesh.userData.s-s);mesh.visible=d<(PHONE?190:255)*sceneryScale;const geometry=d<(PHONE?40:55)*sceneryScale&&!(PHONE&&mesh.name.startsWith('vegetation-flowering-1'))?mesh.userData.full:mesh.userData.low;/* 2,000 triangles a clump, a quarter of a million a view */if(mesh.geometry!==geometry){mesh.geometry=geometry;mesh.boundingSphere=null;}}
+  plazaDecor.root.visible=Math.abs(STOPS[1].s-s)<650;for(const g of plazaDecor.bannerGroups)g.visible=Math.abs(g.userData.s-s)<650;if(eye)for(let i=nightTurn++%8;i<nightPieces.length;i+=8){const {piece,sphere}=nightPieces[i];piece.layers.mask=sphere.distanceToPoint(eye)<420?1:UNSEEN;}windTime.value=time;for(const mesh of plantMeshes){const d=Math.abs(mesh.userData.s-s);mesh.visible=d<(PHONE?190:255)*sceneryScale;const geometry=d<(PHONE?40:55)*sceneryScale&&!(PHONE&&mesh.name.startsWith('vegetation-flowering-1'))?mesh.userData.full:mesh.userData.low;/* 2,000 triangles a clump, a quarter of a million a view */if(mesh.geometry!==geometry){mesh.geometry=geometry;mesh.boundingSphere=null;}}
   // In town a street can be hundreds of metres to the side of the closest
   // guideway point. Respect the existing detail range in world space too.
   const range=(PHONE?180:235)*sceneryScale;

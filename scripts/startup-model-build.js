@@ -5,8 +5,9 @@ import path from 'node:path';
 import {NodeIO,VertexLayout} from '@gltf-transform/core';
 import {ALL_EXTENSIONS,EXTMeshoptCompression,EXTTextureWebP} from '@gltf-transform/extensions';
 import {MeshoptEncoder} from 'meshoptimizer';
+import {MeshoptSimplifier} from 'meshoptimizer/meshopt_simplifier.module.js';
 
-const BUILD_VERSION='v4';
+const BUILD_VERSION='v5';
 const DEAD_KIT_NODES=/^(pedestrian_\d+|car|taxi|van|truck|bus|seated_rider)$/;
 
 function disposeSubtree(node,disposed){
@@ -65,6 +66,21 @@ async function compressTexturesToWebp(doc,rel,phone){
  if(converted)doc.createExtension(EXTTextureWebP).setRequired(false);
 }
 
+// On a phone a figure is some 150 points tall: a quarter of its 18,000 triangles draws the same outline. Nothing moves by more than about 1.5% of its size.
+function lighten(doc){
+ for(const mesh of doc.getRoot().listMeshes())for(const prim of mesh.listPrimitives()){
+  const index=prim.getIndices(),position=prim.getAttribute('POSITION');if(!index||index.getCount()<6000||prim.listTargets().length)continue;
+  const n=position.getCount(),points=new Float32Array(n*3),p=[];for(let i=0;i<n;i++){position.getElement(i,p);points.set(p,i*3);}
+  const [short]=MeshoptSimplifier.simplify(Uint32Array.from(index.getArray()),points,3,Math.ceil(index.getCount()*.24/3)*3,.015);
+  const [remap,unique]=MeshoptSimplifier.compactMesh(short);// only the corners still in use, in their new places
+  for(const name of prim.listSemantics()){const a=prim.getAttribute(name),size=a.getElementSize(),from=a.getArray(),to=new from.constructor(unique*size);
+   for(let i=0;i<n;i++)if(remap[i]<unique)for(let k=0;k<size;k++)to[remap[i]*size+k]=from[i*size+k];
+   const b=a.clone().setArray(to);prim.setAttribute(name,b);}
+  prim.setIndices(index.clone().setArray(unique>65535?short:Uint16Array.from(short)));
+ }
+ pruneUnreferenced(doc);
+}
+
 // Ship smaller, Meshopt-compressed, content-hashed copies for the game. Editors and tests keep reading public/.
 export function startupModelBuild(){
  const id='virtual:startup-model-urls';
@@ -94,7 +110,7 @@ export function startupModelBuild(){
    await mkdir(cacheDir,{recursive:true});
    const io=new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions(ALL_EXTENSIONS)
     .registerDependencies({'meshopt.encoder':MeshoptEncoder});
-   await MeshoptEncoder.ready;
+   await MeshoptEncoder.ready;await MeshoptSimplifier.ready;
 
    const entries=[],mobileEntries=[];
    for(const file of [...new Set(files)].sort()){
@@ -112,6 +128,7 @@ export function startupModelBuild(){
       const doc=await io.read(filename);
       if(file==='street-kit.glb')pruneStreetKit(doc);
       else if(file.startsWith('characters/tripo/colleagues/'))stripTurnClips(doc);
+      if(phone)lighten(doc);
       await compressTexturesToWebp(doc,file,phone);
       const methods=EXTMeshoptCompression.EncoderMethod;
       const method=doc.getRoot().listAnimations().length?methods.FILTER:methods.QUANTIZE;

@@ -92,8 +92,9 @@ function interp(table,value,a=0,b=1){const v=clamp(value,table[0][a],table.at(-1
 export const fromChainage=c=>interp(mapping,c);
 export const toChainage=s=>interp(mapping,s,1,0);
 // After the flat A1 platform, dip below the surveyed Tuen Ma viaduct at Ch. 106–114.
-// At Ch. 140 the original ACABAS FRL values resume.
-export const PROFILE = [[0,9],[84,9],[105,8.30],[114,8.30],[118,8.47],[135,9.39],[140,9.62],[160,9.9],[180,10.48],[200,9.85],[201.8,9.86],[220,10.38],[240,11.35],[260,12.7],[280,14.1],[300,15.5],[308.9,16.17],[320,16.74],[340,17.59],[360,17.93],[371.1,17.94],[390,17.65],[410,16.91],[430,15.65],[450,14.32],[467.9,13.07],[480,12.22],[500,11.07],[520,10.36],[540.3,10.09],[560,10.12],[580,10.45],[600,10.88],[620,11.53],[650,11],[700,12],[780,10],[900,11],[1000,10.5],[1200,13.5],[1350,12.5],[1470,12],[1550,13],[1650,11.5],[1750,12],[1800,11.5],[1870,15],[1950,18],[2050,17.5],[2150,14],[2250,10],[2310,9],[2500,7],[2600,6.5],[2700,7.5],[2800,7],[2890,7.5],[2970,7.4],[3001.2,7.6],[3050,9.02],[3100,11.16],[3150,13.30],[3200,15.45],[3263.87,18.19],[3300,19.74],[3350,21.87],[3370,22.44],[3390,22.66],[3410,22.54],[3423.83,22.25],[3463.83,20.49],[3500,18.65],[3550,17.91],[3600,17.65],[3650,16.77],[3710.9,15.74],[3750,14],[3840,14],[3950,18],[4050,18],[4200,13.55],[4210,13.37],[4230,13.25],[4250,13.49],[4300,15.14],[4338.68,16.63],[4368.68,17.64],[4400,17.99],[4428.68,17.77],[4474.93,17.41],[4526,17.15]];
+// Ch. 76-220 is eased into one dip and one climb: the drawing's own levels (10.48 at Ch. 180, 9.85 at Ch. 200) threw the cab about.
+// The ACABAS FRL values resume at Ch. 240.
+export const PROFILE = [[0,9],[76,9],[104,8.16],[114,8.16],[140,9.35],[160,9.85],[200,10.15],[220,10.68],[240,11.35],[260,12.7],[280,14.1],[300,15.5],[308.9,16.17],[320,16.74],[340,17.59],[360,17.93],[371.1,17.94],[390,17.65],[410,16.91],[430,15.65],[450,14.32],[467.9,13.07],[480,12.22],[500,11.07],[520,10.36],[540.3,10.09],[560,10.12],[580,10.45],[600,10.88],[620,11.53],[650,11],[700,12],[780,10],[900,11],[1000,10.5],[1200,13.5],[1350,12.5],[1470,12],[1550,13],[1650,11.5],[1750,12],[1800,11.5],[1870,15],[1950,18],[2050,17.5],[2150,14],[2250,10],[2310,9],[2500,7],[2600,6.5],[2700,7.5],[2800,7],[2890,7.5],[2970,7.4],[3001.2,7.6],[3050,9.02],[3100,11.16],[3150,13.30],[3200,15.45],[3263.87,18.19],[3300,19.74],[3350,21.87],[3370,22.44],[3390,22.66],[3410,22.54],[3423.83,22.25],[3463.83,20.49],[3500,18.65],[3550,17.91],[3600,17.65],[3650,16.77],[3710.9,15.74],[3750,14],[3840,14],[3950,18],[4050,18],[4200,13.55],[4210,13.37],[4230,13.25],[4250,13.49],[4300,15.14],[4338.68,16.63],[4368.68,17.64],[4400,17.99],[4428.68,17.77],[4474.93,17.41],[4526,17.15]];
 // Separate the retained U-trough approaches from the open bridge decks.
 export const BRIDGES=[
  {id:'VB1',start:201.8,deckStart:308.9,deckEnd:467.9,end:540.3,piers:[341.1,371.1,401.1,431.1],depth:1.8,ground:[[201.8,9.86],[308.9,9.8],[371.1,9],[467.9,9.5],[540.3,10.09]]},
@@ -103,12 +104,17 @@ export const BRIDGES=[
 export const ELEVATED_SPANS=BRIDGES.map(b=>[b.start,b.end]);
 // Shape-preserving cubic grades avoid instantaneous pitch changes at profile samples.
 const slopes=PROFILE.map((p,i)=>{if(!i||i===PROFILE.length-1){const a=PROFILE[Math.max(0,i-1)],b=PROFILE[Math.min(PROFILE.length-1,i+1)];return (b[1]-a[1])/(b[0]-a[0]);}const a=PROFILE[i-1],b=PROFILE[i+1],h=p[0]-a[0],k=b[0]-p[0],d=(p[1]-a[1])/h,e=(b[1]-p[1])/k;return d*e<=0?0:3*(h+k)/((2*k+h)/d+(k+2*h)/e);});
-export function profileHeight(c){c=clamp(c,0,4526);let i=1,hi=PROFILE.length-1;while(i<hi){const m=(i+hi)>>1;if(PROFILE[m][0]<c)i=m+1;else hi=m;}const a=PROFILE[i-1],b=PROFILE[i],h=b[0]-a[0],t=(c-a[0])/h;return (2*t**3-3*t*t+1)*a[1]+(t**3-2*t*t+t)*h*slopes[i-1]+(-2*t**3+3*t*t)*b[1]+(t**3-t*t)*h*slopes[i];}
+function levels(c){c=clamp(c,0,4526);let i=1,hi=PROFILE.length-1;while(i<hi){const m=(i+hi)>>1;if(PROFILE[m][0]<c)i=m+1;else hi=m;}const a=PROFILE[i-1],b=PROFILE[i],h=b[0]-a[0],t=(c-a[0])/h;return (2*t**3-3*t*t+1)*a[1]+(t**3-2*t*t+t)*h*slopes[i-1]+(-2*t**3+3*t*t)*b[1]+(t**3-t*t)*h*slopes[i];}
+// A road has vertical curves: the levels are averaged over some 25 m (Gaussian, 8 m), or every change of grade is a bump at 50 km/h.
+// Averaged along the ground, not by chainage: the two do not keep one scale (Ch. 210-240).
+const CURVED=(()=>{const w=Array.from({length:49},(_,i)=>Math.exp(-(((i-24)/8)**2)/2)),sum=w.reduce((a,b)=>a+b);return Float64Array.from({length:Math.ceil(LENGTH)+1},(_,s)=>w.reduce((t,k,i)=>t+k*levels(toChainage(s+i-24)),0)/sum);})();
+const levelAt=s=>{s=clamp(s,0,LENGTH);const i=Math.min(CURVED.length-2,Math.floor(s));return CURVED[i]+(CURVED[i+1]-CURVED[i])*(s-i);};
+export const profileHeight=c=>levelAt(fromChainage(c));
 function geometry(s){s=clamp(s,0,LENGTH);let lo=0,hi=PATH.length-1;while(hi-lo>1){const m=(hi+lo)>>1;if(PATH[m].s>s)hi=m;else lo=m;}const a=PATH[lo],b=PATH[hi],t=(s-a.s)/(b.s-a.s),dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz);return {x:a.x+dx*t,z:a.z+dz*t,tx:dx/n,tz:dz/n};}
 export function sample(s) {
- s=clamp(s,0,LENGTH);const c=toChainage(s),p=geometry(s),y=profileHeight(c)-DATUM;
+ s=clamp(s,0,LENGTH);const c=toChainage(s),p=geometry(s),y=levelAt(s)-DATUM;
  const before=geometry(Math.max(0,s-3)),after=geometry(Math.min(LENGTH,s+3)),norm=Math.hypot(after.x-before.x,after.z-before.z);p.tx=(after.x-before.x)/norm;p.tz=(after.z-before.z)/norm;
- const lo=Math.max(0,s-1),hi=Math.min(LENGTH,s+1),grade=(profileHeight(toChainage(hi))-profileHeight(toChainage(lo)))/(hi-lo);
+ const lo=Math.max(0,s-1),hi=Math.min(LENGTH,s+1),grade=(levelAt(hi)-levelAt(lo))/(hi-lo);
  const bridge=BRIDGES.find(b=>c>=b.start&&c<=b.end);
  // Independent ground baseline underneath bridges; at grade terrain follows road mPD.
  const groundY=bridge?interp(bridge.ground,c)-DATUM:y;

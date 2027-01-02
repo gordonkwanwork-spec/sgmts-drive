@@ -1,4 +1,5 @@
 import {routeDistance,trimSurvey} from './street/drive-visibility.js';
+import {LITE,MIRROR,mirrorView,recordShapes,lighterShapes,setLite,simplerLight,restHidden,halvePictures,nearCopies,createPace,liteReach} from './lite.js';
 import {UNSEEN,cabSchedule,detailCull,quickFigureBounds,renderViews} from './view-schedule.js';
 import {createRain,lightWindows,roadReflections} from './street/weather-effects.js';
 import {promenadePose,riverFrames} from './a2-river.js';
@@ -151,8 +152,8 @@ let extensionWorld,extensionStations,westernTerrain,corridorWeather;
 const $=s=>document.querySelector(s),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=(a,b,t)=>a+(b-a)*clamp(t,0,1);
 const point=(s,lat=0)=>{let p=sample(s);return new T.Vector3(p.x+p.lx*lat,p.y,p.z+p.lz*lat);};
 const state={screen:'loading',mode:'service',avatar:'drive',tinYingDistance:null,condition:'morning',headway:300,s:stationStopTarget(STOPS[0]),v:0,lat:5.4,steer:0,yaw:0,park:true,door:0,doorTarget:0,doorSide:1,ramp:0,rampTarget:0,index:0,phase:'approach',dwell:0,pax:0,score:0,energy:0,regen:0,battery:92,time:0,cruise:false,guide:true,cam:0,muted:false,indicator:0,accel:0,travel:0,served:[],skipped:[],missed:[],incidents:0,penalties:0,crashed:false,hold:0,priority:false,loopS:0,loopDone:false,requestAck:false,requestRequired:false,freeX:0,freeY:0,freeZ:0,freeS:0,freeSpeed:0,freeHeading:0,frameTimes:[],frames:0};
-const mobile=matchMedia('(pointer:coarse)').matches;document.documentElement.classList.toggle('mobile',mobile);
-quickFigureBounds();
+const mobile=matchMedia('(pointer:coarse)').matches;document.documentElement.classList.toggle('mobile',mobile);document.documentElement.classList.toggle('lite',LITE);
+quickFigureBounds();if(LITE)simplerLight();
 const keys=new Set(), errors=[];let ready=false,arrivalBoards=[],boardClock=-1,riders=null,riderSeats=new Set(),vehicle,ai=[],depotVehicles=[],stations=[],signalObjects=[],traffic=[],walkerObjects=[],plazaPeople=[],sitters=[],joggers=[],seats=[],crossers=[],cyclists=[],dogs=[],cityCatActors=[],plazaCats=[],last=performance.now(),hudTick=0,elapsed=0,toastTime=0,cruiseTarget=0;
 const cats=()=>[...cityCatActors,...plazaCats];
 // Near plane per camera: 24-bit depth resolves about d²/(near·2²⁴), so the furthest usable near plane keeps kerbs, paint and
@@ -228,9 +229,10 @@ function highlightTip(action){
 function contextualPrompt(text,persistent=false,key=text,action=null){currentPrompt=[text,persistent,key,action];if(key!==lastPrompt){lastPrompt=key;promptUntil=performance.now()+5500;}const visible=tipsEnabled&&!!text&&(!!persistent||performance.now()<promptUntil);$('#instruction').textContent=touchText(text||'');$('#instruction').classList.toggle('action',!!persistent);$('#instruction').classList.toggle('prompt-visible',visible);highlightTip(visible?action:null);}
 // Edges are smoothed everywhere: a phone's chip does it in its tile memory, and without it every bar and wire blinks. Sharpness is pixel ratio: phones render up to 1.75× (tablets 1.5×, desktops 2×) and the governor trades it against frame time (src/adaptive-resolution.js).
 const tablet=/iPad|Tablet/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent),maxRatio=Math.max(.85,Math.min(devicePixelRatio||1,mobile?(tablet?1.5:1.75):2)),
- governor=createGovernor({min:Math.min(maxRatio,mobile?.9:.85),max:maxRatio,start:Math.min(maxRatio,mobile?1:1.5)});
-const renderer=(()=>{try{return new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(error){loadingScreen.fail('3D graphics could not start. Enable WebGL or try another browser.');throw error;}})();renderer.setPixelRatio(governor.ratio);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;$('#viewport').appendChild(renderer.domElement);
-const cinematicGraphics=readSetting('sgmts-graphics')==='cinematic';
+ newGovernor=target=>createGovernor({min:Math.min(maxRatio,mobile?LITE?1:.9:.85),max:maxRatio,start:Math.min(maxRatio,mobile?LITE?1.25:1:1.5),target}),pace=LITE?createPace():null;
+let governor=newGovernor();
+const renderer=(()=>{try{return new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(error){loadingScreen.fail('3D graphics could not start. Enable WebGL or try another browser.');throw error;}})();renderer.setPixelRatio(governor.ratio);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.shadowMap.enabled=true;renderer.shadowMap.type=LITE?T.BasicShadowMap:T.PCFSoftShadowMap;$('#viewport').appendChild(renderer.domElement);
+const cinematicGraphics=!LITE&&readSetting('sgmts-graphics')==='cinematic';
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.15,1600);scene.fog=new T.FogExp2(0xb8cdd6,.0012);
 // The scene root never moves; avoid forcing every descendant world matrix dirty each frame.
 scene.matrixAutoUpdate=false;
@@ -239,7 +241,7 @@ function updateWind(subject){for(let i=0;i<windSeeds.length;i+=3){windPositions[
 const sky=new Sky();sky.scale.setScalar(45000);sky.material.uniforms.turbidity.value=3;sky.material.uniforms.rayleigh.value=1.25;sky.material.uniforms.mieCoefficient.value=.005;sky.material.uniforms.mieDirectionalG.value=.83;sky.material.uniforms.sunPosition.value.set(-.5,.4,-.3);scene.add(sky);
 const ambient=new T.HemisphereLight(0xd1e2e7,0x697461,.7);scene.add(ambient);const sun=new T.DirectionalLight(0xffe5bd,3.0);sun.castShadow=true;
 // ponytail: Concentrate the map around the moving vehicle so thin railings and leaves keep their shadows.
-const shadowHalf=mobile?55:72,shadowSize=cinematic=>mobile?1024:cinematic?2048:1536;
+const shadowHalf=LITE?45:mobile?55:72,shadowSize=cinematic=>mobile?1024:cinematic?2048:1536;
 sun.shadow.mapSize.setScalar(shadowSize(cinematicGraphics));Object.assign(sun.shadow.camera,{left:-shadowHalf,right:shadowHalf,top:shadowHalf,bottom:-shadowHalf,near:1,far:480});sun.shadow.camera.userData.isShadow=true;sun.shadow.bias=-.00025;sun.shadow.normalBias=.035;scene.add(sun,sun.target);
 // Sky-lit reflections, height fog, clouds/night sky and (desktop) AO, sun shafts, bloom and grade.
 const atmosphere=createAtmosphere({renderer,scene,camera,sky,sun,ambient,quality:cinematicGraphics?'high':'low',corridor:corridorWorld});atmosphere.onLightning=delay=>audio.thunder(delay);
@@ -264,7 +266,7 @@ function applySatelliteImagery(visible,root){
   material.needsUpdate=true;
  }
 }
-let gfx=null,shadowTick=0,shadowForce=true,sunMovedSinceShadow=false,lastCpu=0;
+let copies=null,gfx=null,shadowTick=0,shadowForce=true,sunMovedSinceShadow=false,lastCpu=0;
 // `castShadow` is compiled into every material: turning it off on the move rebuilt some 40 of them, seconds of stall on a phone. At night, and when
 // the governor gives shadows up, they fade to nothing and are not redrawn instead. Only the Graphics panel's own Off really removes them.
 function sunShadow(on){sun.castShadow=on;sun.shadow.intensity=!dark(state.condition)&&governor.shed<3?1:0;}
@@ -272,8 +274,8 @@ function shadowMap(size){shadowForce=true;sunShadow(size>0);if(size>0&&sun.shado
 function setGraphics(cinematic,g=gfx?.settings){atmosphere.setCinematic(cinematic);const s=g?.shadow;shadowMap(s==null||s==='auto'?shadowSize(cinematic):s);}
 setGraphics(cinematicGraphics);renderer.info.autoReset=false;// the performance overlay counts every pass of a frame
 if(corridorWorld&&!mobile)placeTrial(sample(STOPS[TRIAL_STOP].s));// phones: no trial
-if(corridorWorld)placeWetTrial(sample);
-gfx=createGraphicsPanel({satelliteAvailable:!corridorWorld,trial:corridorWorld&&!mobile,wetTrial:corridorWorld,getPreset:()=>atmosphere.cinematic?'cinematic':'smooth',setPreset:p=>{setGraphics(p==='cinematic');writeSetting('sgmts-graphics',p);},
+if(corridorWorld&&!LITE)placeWetTrial(sample);
+gfx=createGraphicsPanel({satelliteAvailable:!corridorWorld,trial:corridorWorld&&!mobile,wetTrial:corridorWorld&&!LITE,getPreset:()=>LITE?'lite':atmosphere.cinematic?'cinematic':'smooth',setPreset:p=>{if(p==='lite'||LITE){if(p!=='lite')writeSetting('sgmts-graphics',p);if((p==='lite')!==LITE)setLite(p==='lite');return;}setGraphics(p==='cinematic');writeSetting('sgmts-graphics',p);},
  apply:g=>{setEffects(g.fx);setWetEffects(g.fx);applySatelliteImagery(corridorWorld||g.satellite);setGraphics(atmosphere.cinematic,g);atmosphere.setPasses({bloom:g.bloom,post:g.post});governor.suspend(1);renderer.setPixelRatio(g.scale==='auto'?governor.ratio:g.scale);renderer.setSize(innerWidth,innerHeight);atmosphere.setSize(innerWidth,innerHeight);}});
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);let manifest,environment,streetKit,railway,kitCity,colleagueModels,vehicleModels,villageHouses;
 const PEDESTRIAN_COUNT=TRIPO_PEOPLE.length;
@@ -526,13 +528,13 @@ function makeTraffic(){
  // mode but the control centre, which still meters its own route traffic. The two systems meet only at the six corridor
  // crossings, where city cars obey the junction's road phase.
  cityLanes=cityGraph(environment.network,crossingAllowed);
- cityTraffic=createTraffic(cityLanes,{count:44,fleet:types.map(t=>({kind:t.id,length:t.length,width:t.width,height:t.height})),
+ cityTraffic=createTraffic(cityLanes,{count:LITE?26:44,fleet:types.map(t=>({kind:t.id,length:t.length,width:t.width,height:t.height})),
   signal:X=>{const sig=signalObjects.find(s=>s.c===X.c);return !sig||signalAt(sig,true)==='go';}});
  for(const car of cityTraffic.cars){const group=streetModel(car.kind);group.name='traffic-'+car.kind;setTrafficShadows(group,car.kind);group.visible=false;scene.add(group);
   traffic.push({group,kind:car.kind,width:car.width,length:car.length,height:car.height,v:0,life:car});}
  // …and people on the city footways (both sides of every street), recycled within 140 m of the camera.
  const footwayPaths=cityFootways(environment.network);
- cityPeople=createPeople(footwayPaths,{count:mobile?5:9});// few away from the line; the crowds are at the stations
+ cityPeople=createPeople(footwayPaths,{count:LITE?3:mobile?5:9});// few away from the line; the crowds are at the stations
  for(const h of cityPeople.people){const group=streetModel('pedestrian_'+(h.id*7+3)%PEDESTRIAN_COUNT);group.name='city-pedestrian';group.visible=false;scene.add(group);cityWalkers.push({group,h});}
  cityCats=createCats(footwayPaths,{count:20,seed:29});
  if(environment?.parkingEntrance){
@@ -540,7 +542,7 @@ function makeTraffic(){
  }
 
  // Platform crowds: two sets of people, one for the odd stations and one for the even, each at the station of its kind nearest to the player.
- const each=mobile?10:13,cast=TRIPO_PEOPLE.map((_,i)=>i).filter(i=>i!==GORDON);
+ const each=LITE?6:mobile?10:13,cast=TRIPO_PEOPLE.map((_,i)=>i).filter(i=>i!==GORDON);
  for(const kind of [0,1])for(const side of [1,-1])for(let j=0;j<each;j++){
   const group=streetModel('pedestrian_'+cast[(j+kind*5+(side<0?each:0))%cast.length]);group.visible=false;scene.add(group);walkerObjects.push({group,station:kind,side,kind,slot:j,crowd:true});
  }
@@ -654,9 +656,6 @@ function addPetSpecies(species,source){
  });
  peopleGlowTick=0;
 }
-const birds=[];
-function makeBirds(){for(const [i,st] of BASE_STOPS.entries())for(let j=0;j<3;j++){const group=new T.Group(),body=new T.Mesh(new T.SphereGeometry(.12,6,4),new T.MeshStandardMaterial({color:j%2?0x839099:0xb7b9af}));body.scale.set(.8,.8,2);group.add(body);const wings=[];for(const side of [-1,1]){const wing=new T.Mesh(new T.ConeGeometry(.13,.55,3),body.material);wing.rotation.z=side*Math.PI/2;wing.position.x=side*.25;group.add(wing);wings.push({wing,side});}group.name='station-bird';scene.add(group);birds.push({group,wings,station:st,phase:i*4+j*7,offset:j*8});}}
-function updateBirds(dt,s){const vis=mobile?160:240;for(const b of birds){const t=(state.time+b.phase)%48,st=b.station,perch=point(st.s+b.offset-8,8.7);perch.y+=3.7;b.group.visible=Math.abs(st.s-s)<vis;if(!b.group.visible)continue;const fly=t<32,u=fly?t/32:0,height=fly?Math.sin(Math.PI*u)*9:0,angle=u*Math.PI*2;b.group.position.copy(perch);if(fly){b.group.position.x+=Math.sin(angle)*20;b.group.position.z+=(Math.cos(angle)-1)*12;b.group.position.y+=height;}b.group.rotation.y=fly?-angle:sample(st.s).heading;for(const {wing,side} of b.wings)wing.rotation.z=side*(fly?Math.PI/2+Math.sin(state.time*13+b.phase)*.55:.15);}}
 const nextDispatch={1:300,'-1':300};
 function startService(a,s){a.s=s;a.v=0;a.lat=a.dir*1.9;a.dwell=0;a.door=0;a.served=[];a.posed=false;a.active=true;a.terminal=null;a.stopIndex=a.dir===1?STOPS.findIndex(st=>stopTarget(st,1)>s+20):STOPS.findLastIndex(st=>stopTarget(st,-1)<s-20);if(a.dir===1&&a.stopIndex<0)a.stopIndex=STOPS.length;}
 function resetStreetLife(){
@@ -1346,7 +1345,7 @@ function actors(dt,{cosmetic=true,simDt=dt}={}){const subjectS=viewS();
  }
  if(cosmetic){
   for(const c of traffic){if(!c.group.visible){c.steer=0;c.prevYaw=undefined;continue;}const yaw=c.group.rotation.y;if(c.prevYaw!==undefined&&simDt>1e-4){const dYaw=Math.atan2(Math.sin(yaw-c.prevYaw),Math.cos(yaw-c.prevYaw)),target=Math.abs(c.v)>.2?Math.max(-.48,Math.min(.48,Math.atan((c.length*.5)*(dYaw/simDt)/Math.max(Math.abs(c.v),1.5)))):0;c.steer=smooth(c.steer||0,target,Math.min(1,simDt*8));}c.prevYaw=yaw;animateRoadWheels(c.group,c.v*simDt,c.steer||0);}
-  updateStreetLife(simDt,subjectS,true,simDt);updateBirds(simDt,subjectS);
+  updateStreetLife(simDt,subjectS,true,simDt);
   const pedVis=mobile?150:220;
   updateCrowds(simDt,subjectS,pedVis,true);
   for(const p of walkerObjects){if(p.crowd)continue;// the two children, who stroll
@@ -1401,7 +1400,7 @@ function matchFeeds(direct){
  for(const display of vehicle.cabDisplays)display.material.needsUpdate=true;
 }
 let feedTurn=0,cockpitWheel=0,cabGlassKey='',cabSpeedKey='';const UP_Y=new T.Vector3(0,1,0),feedQ=new T.Quaternion(),_feedDir=new T.Vector3(),_feedLeft=new T.Vector3(),_feedPos=new T.Vector3(),_feedAt=new T.Vector3();
-const feedDue=cabSchedule(mobile?9:0);
+const feedDue=cabSchedule(LITE?6:mobile?9:0);if(LITE){feedCamera.layers.set(MIRROR);feedCamera.far=55;}
 const cockpitLive=()=>state.screen==='driving'&&state.cam===1&&state.avatar==='drive'&&state.mode!=='free'&&state.mode!=='control';
 function renderFeed(){
  matchFeeds(!atmosphere.cinematic);
@@ -1416,12 +1415,12 @@ function renderFeed(){
  const previous=renderer.getRenderTarget(),target=feedTargets[i];
  const screens=vehicle.cabDisplays.filter(n=>n.visible&&n.material.map===target.texture);
  for(const screen of screens)screen.visible=false;
- setSplatsVisibleForFeed(true);if(mobile)kitCity?.userData.details(false);// chosen for the view ahead: hundreds of pieces, none of them in the mirror
+ setSplatsVisibleForFeed(true);if(mobile||LITE)kitCity?.userData.details(false);// chosen for the view ahead: hundreds of pieces, none of them in the mirror
  try{renderer.setRenderTarget(target);renderer.render(scene,feedCamera);}
  finally{
   renderer.setRenderTarget(previous);
   for(const screen of screens)screen.visible=true;
-  setSplatsVisibleForFeed(false);if(mobile)kitCity?.userData.details(true);
+  setSplatsVisibleForFeed(false);if(mobile||LITE)kitCity?.userData.details(true);
   renderer.shadowMap.autoUpdate=auto;renderer.shadowMap.needsUpdate=need;
  }
 }
@@ -1649,6 +1648,7 @@ const platformWide=()=>innerWidth<innerHeight,platformFov=()=>Math.min(110,2*Mat
 // Chase-camera obstruction is tested from the roof of the middle section, so a wall or passing train pulls the camera in over the roof, never through the cab.
 const cabLookDirection=new T.Vector3();
 const holdPoint=(p,dir)=>p.clone().addScaledVector(dir,-10.6).add(new T.Vector3(0,4,0));
+let chaseLow=0;// 1 under the roof of the A9 terminal
 function aim(dt){const g=vehicle.sections[0],p=g.position,dir=new T.Vector3(0,0,vehicle.flipped?1:-1).applyQuaternion(g.quaternion),left=new T.Vector3(-1,0,0).applyQuaternion(g.quaternion);let target,focus;
  if(state.screen==='menu'&&attractShot(dt)){({target,focus}=attract.frame);camera.fov=attract.fov;camera.near=.3;camera.updateProjectionMatrix();}
  else if(state.screen==='menu'){target=p.clone().addScaledVector(dir,23).addScaledVector(left,-3.5);target.y+=3.6;focus=p.clone().addScaledVector(dir,-14).addScaledVector(left,7);focus.y+=1.3;}
@@ -1660,15 +1660,15 @@ function aim(dt){const g=vehicle.sections[0],p=g.position,dir=new T.Vector3(0,0,
  else if(state.cam===3&&platformWide()){target=p.clone().addScaledVector(dir,-33).addScaledVector(left,state.doorSide*5.2);target.y+=2.4;focus=p.clone().addScaledVector(dir,-17).addScaledVector(left,state.doorSide*1.3);focus.y+=1.4;}
  else if(state.cam===3){target=p.clone().addScaledVector(left,state.doorSide*5.3).addScaledVector(dir,2);target.y+=2.1;focus=p.clone().addScaledVector(left,state.doorSide*1.335);focus.y+=1.55;}
  // Chase view like a driving game: behind and above the tail, looking past the nose so the road ahead is visible.
- else {const tail=vehicle.sections[vehicle.sections.length-1],tailDir=new T.Vector3(0,0,vehicle.flipped?1:-1).applyQuaternion(tail.quaternion);const low=sample(state.s).covered||sample(Math.max(0,state.s-42)).covered;
- target=tail.position.clone().addScaledVector(tailDir,low?-15:-30);target.y+=low?4.05:10;focus=p.clone().addScaledVector(dir,24);focus.y-=.6;}
+ else {const tail=vehicle.sections[vehicle.sections.length-1],tailDir=new T.Vector3(0,0,vehicle.flipped?1:-1).applyQuaternion(tail.quaternion);const low=sample(state.s).covered||sample(Math.max(0,state.s-42)).covered;chaseLow=firstCamera?(low?1:0):clamp(chaseLow+(low?1:-1)*dt/1.6,0,1);const u=chaseLow*chaseLow*(3-2*chaseLow);
+ target=tail.position.clone().addScaledVector(tailDir,-30+15*u);target.y+=10-5.95*u;focus=p.clone().addScaledVector(dir,24);focus.y-=.6;}
  if(state.screen!=='menu'&&state.mode!=='free'&&state.avatar==='drive'){
   const offset=target.clone().sub(focus),sph=new T.Spherical().setFromVector3(offset);sph.theta+=orbit.yaw;sph.phi=clamp(sph.phi+orbit.pitch,.08,Math.PI-.12);sph.radius*=orbit.zoom;
   if(state.cam===1){const dir=focus.clone().sub(target).normalize().applyAxisAngle(new T.Vector3(0,1,0),orbit.yaw);dir.y+=orbit.pitch;focus=target.clone().addScaledVector(dir,60);camera.fov=clamp(72*orbit.zoom,40,95);camera.near=NEAR[1];}else {target.copy(focus).add(new T.Vector3().setFromSpherical(sph));target.y=Math.max(target.y,(state.tinYingDistance===null?sample(state.s).y:p.y)+.7);camera.fov=state.cam===3&&platformWide()?platformFov():48;camera.near=NEAR[state.cam];}camera.updateProjectionMatrix();
  }
  const k=firstCamera||attract.cut||state.mode==='free'||state.avatar!=='drive'||state.cam===1?1:1-Math.exp(-dt*(state.cam===1?18:4));attract.cut=false;if(firstCamera)resetView();camPos.lerp(target,k);look.lerp(focus,k);
  // Chase views never sit behind a wall; the vehicle being followed or ridden is see-through to this test.
- if(state.screen==='driving'&&!rideInside()&&(state.avatar!=='drive'||state.mode!=='free'&&state.cam===0))camPos.copy(clearView(state.avatar==='drive'?holdPoint(p,dir):look,camPos,state.avatar==='drive'?vehicle.sections:state.avatar==='ride'?player.tram.sections:[],dt));
+ if(state.screen==='driving'&&!rideInside()&&(state.avatar!=='drive'||state.mode!=='free'&&state.cam===0))camPos.copy(clearView(state.avatar==='drive'?holdPoint(p,dir):look,camPos,state.avatar==='drive'?vehicle.sections:state.avatar==='ride'?player.tram.sections:[],dt,state.avatar==='drive'?dir.clone().multiplyScalar(state.v*1.8):null));
  camera.position.copy(camPos);
  if(corridorWorld&&state.avatar==='drive'&&state.cam===1&&state.screen==='driving'&&state.mode!=='free'){
   const wanted=focus.clone().sub(target).normalize();
@@ -1745,7 +1745,7 @@ async function boot(){try{let loaded=0;
  const petFile=f=>'characters/tripo/pets/'+f,vehicleFile=f=>'vehicles/tripo/'+f;
  const world=['street-kit.glb','tuen-ma-train.glb','village-houses.glb','san-wai-landsd.glb',LAU_FAU_SHAN_ASSET,LANDSD_INFRASTRUCTURE_ASSET,WEST_ROUTE10_TERRAIN_ASSET,HSK_VILLAGES_ASSET,...(phase2?[A8_LANDSD_ASSET,HA_TSUEN_LANDSD_ASSET,'chung-fu.glb',...TSW_NEIGHBOURS.map(tile=>tile.asset)]:[]),...BASE_STOPS.map(st=>`station-${st.id}.glb`)];
  const files=[...world,...people.filter((_,i)=>starterCast(i)),...TRIPO_VEHICLE_FILES.map(vehicleFile)];
- const modelUrl=file=>corridorWorld&&corridorScenery.has(file)&&MeshoptDecoder.supported?asset('corridor/'+file):(MeshoptDecoder.supported&&((mobile&&mobileModels[file])||packedModels[file]))||(file.startsWith('hk-modern/')?import.meta.env.BASE_URL+file:asset(file));
+ const modelUrl=file=>corridorWorld&&corridorScenery.has(file)&&MeshoptDecoder.supported?asset('corridor/'+file):(MeshoptDecoder.supported&&(((mobile||LITE)&&mobileModels[file])||packedModels[file]))||(file.startsWith('hk-modern/')?import.meta.env.BASE_URL+file:asset(file));
  const [models,lots,furniture,assetManifest,,,naiWaiPhoto,cityGround,,featureTrees]=await Promise.all([
   loadStartupModels(files,file=>loader.loadAsync(modelUrl(file)),loadingScreen.download,mobile?2:6),
   fetch(import.meta.env.BASE_URL+'lots/lots.json').then(r=>r.ok?r.json():{lots:[]}).then(d=>d.lots,()=>[]),
@@ -1974,7 +1974,7 @@ async function boot(){try{let loaded=0;
  const kitSites=cityBlocks.map(p=>({id:p.id,shellOnly:corridorWorld&&driveDistance(...p.c,Math.hypot(p.w,p.d)*.5)>215,poly:p.poly.map(([x,z])=>({x,z})),edges:p.roles.map(role=>({role})),yaw:p.yaw,y:p.y-.15,modern:p.type,seed:p.seed}));// kit ground floor (y 0.15) on the plinth
  driveStats.shells=kitSites.filter(p=>p.shellOnly).length;
  await breathe();
- kitCity=renderModernBuildings(kitSites,{near:mobile?180:320,staticCity:true});scene.add(kitCity);await kitCity.userData.ready;
+ kitCity=renderModernBuildings(kitSites,{near:LITE?-1e9:mobile?180:320,staticCity:true});scene.add(kitCity);await kitCity.userData.ready;
  // Every plot stands on a paved plinth flush with its street's footway, with a forecourt out to the footway (blocks.js
  // plotPaving): hardscape runs unbroken from the kerb to the building, and no building stands in grass.
  let plotPavingMesh=null;{const {pos,idx}=plotPaving(cityBlocks,[...cityBlocks.roads,...corridorFrontage.edges]),geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();
@@ -2082,7 +2082,7 @@ async function boot(){try{let loaded=0;
  for(let i=0;i<17;i++){await breathe();const dir=i%2?-1:1;ai.push({...setupTram(true),dir,homeDir:dir,active:false});}
  // Five stabled ARTs in their painted bays (src/depot.js); sections 10.6 m apart behind the bay's front end.
  PARKED_BAYS.forEach((bay,n)=>{const parked=setupTram(true);parked.isDepot=true;parked.sections.forEach((g,i)=>{const back=6.1+i*SPACING;g.position.set(bay.front.x-bay.dir.x*back,DEPOT_Y+.08,bay.front.z-bay.dir.z*back);g.rotation.y=Math.atan2(-bay.dir.x,-bay.dir.z);/* model nose is local −z, as sample().heading */g.name='depot-vehicle-'+(n+1)+'-section-'+i;});depotVehicles.push(parked);});
- makeSignals();await breathe();makeTraffic();await breathe();makeStreetLife();await breathe();riders=createRiders({make:i=>{const g=streetModel('pedestrian_'+(i*7+2)%PEDESTRIAN_COUNT);g.name='saloon-rider';const shadow=g.getObjectByName('contact shadow');if(shadow)shadow.visible=false;return skipWhenHidden(g);},pose:posePedestrian});makeScooters();makeBirds();makeStopMarkers();await breathe();makeAvatar();
+ makeSignals();await breathe();makeTraffic();await breathe();makeStreetLife();await breathe();riders=createRiders({make:i=>{const g=streetModel('pedestrian_'+(i*7+2)%PEDESTRIAN_COUNT);g.name='saloon-rider';const shadow=g.getObjectByName('contact shadow');if(shadow)shadow.visible=false;return skipWhenHidden(g);},pose:posePedestrian});makeScooters();makeStopMarkers();await breathe();makeAvatar();
  await breathe();
  for(const r of envRoots)freezeStatic(r);
  await breathe();
@@ -2106,7 +2106,7 @@ async function boot(){try{let loaded=0;
  await breathe();
  for(const t of [vehicle,...ai])for(const it of t?.interiors||[])skipWhenHidden(it.node);
  await breathe();
- for(const a of [...traffic,...cityWalkers,...walkerObjects,...sitters,...crossers,...cyclists,...plazaPeople,...joggers,...scooters,...bikes,...birds])skipWhenHidden(a.group);
+ for(const a of [...traffic,...cityWalkers,...walkerObjects,...sitters,...crossers,...cyclists,...plazaPeople,...joggers,...scooters,...bikes])skipWhenHidden(a.group);
  await breathe();
  if(player.group)skipWhenHidden(player.group);
  await breathe();
@@ -2197,17 +2197,19 @@ async function boot(){try{let loaded=0;
   });
  }
  await breathe();
- collectSolids(scene,[sky,windParticles,rainEffect,player.group,...[...walkerObjects,...crossers,...plazaPeople,...joggers,...cyclists,...bikes,...birds,...scooters,...cityWalkers,...dogs,...cats()].map(a=>a.group),...dogs.map(d=>d.leash)]);resetStreetLife();state.s=stopTarget(STOPS[1]);state.lat=5.4;poseTram(vehicle,state.s,state.lat);environment.update(state.s);weather();tuneShadows();
+ collectSolids(scene,[sky,windParticles,rainEffect,player.group,...[...walkerObjects,...crossers,...plazaPeople,...joggers,...cyclists,...bikes,...scooters,...cityWalkers,...dogs,...cats()].map(a=>a.group),...dogs.map(d=>d.leash)]);resetStreetLife();state.s=stopTarget(STOPS[1]);state.lat=5.4;poseTram(vehicle,state.s,state.lat);environment.update(state.s);weather();tuneShadows();
  startupStage('build stations, vehicles and service');
  // Render the title's actual camera view behind the film, including its first shader compilation. Someone who has already
  // chosen Begin is waiting on the loader and goes straight on.
- let waiting=state.screen;state.screen='menu';
- const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');if(corridorWorld)markStreet(scene);farDetail=detailCull(scene,mobile,sight);
+ let waiting=state.screen;state.screen='menu';if(LITE)halvePictures(scene);
+ const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');if(corridorWorld)markStreet(scene);const lighter=startupParams.has('bake')?await recordShapes(scene):null,outlines=baked('lite shapes',()=>lighter);
+ if(LITE){lighterShapes(scene,outlines);copies=nearCopies(scene);mirrorView(scene,vehicle.sections);tallShadows(scene);}farDetail=detailCull(scene,mobile||LITE,sight,LITE?liteReach:undefined);
  waiting=state.screen;state.screen='menu';
  frame(performance.now());
  state.screen=waiting;
  startupStage('render the menu');
  if(startupParams.has('bake'))window.__bake=takeRecording();
+ if(LITE)restHidden(scene);
  ready=true;
  finishWorld();
  if(waiting==='menu')loadingScreen.finish();
@@ -2259,6 +2261,8 @@ async function boot(){try{let loaded=0;
 // ponytail: phone GPU budget. People (contact blob under each) and instanced beds (trees, railings, ramp trucks) stop casting into the shadow pass,
 // and the shadow map refreshes every other frame. Phones and slow devices also shed resolution: the governor lowers the pixel ratio while frames stay slow.
 if(mobile)autoFullscreen(()=>toast('Tip · Share ▸ Add to Home Screen for full screen · 加到主畫面可全螢幕',7));
+// Lite: only what stands tall throws a shadow.
+function tallShadows(scene){const box=new T.Box3();scene.traverse(m=>{if(!m.isMesh||!m.castShadow||m.matrixAutoUpdate)return;if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();box.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);if(box.max.y-box.min.y<2.4)m.castShadow=false;});}
 function tuneShadows(){renderer.shadowMap.autoUpdate=false;scene.traverse(n=>{if(n.isSkinnedMesh||(mobile&&n.isInstancedMesh)||/^railing plate /.test(n.name))n.castShadow=false;
  // Nothing hangs on the characters' bones, yet every view walked all 2,700 of them. Hidden, they still move their figure.
  if(n.isBone&&!n.parent?.isBone){let bare=true;n.traverse(k=>{if(!k.isBone)bare=false;});if(bare)n.visible=false;}});}
@@ -2268,16 +2272,17 @@ function applyGovernor(){
   renderer.setPixelRatio(governor.ratio);atmosphere.setSize(innerWidth,innerHeight);
  }
  const keep=1-.15*governor.shed;setSceneryScale(keep);setGraphics(atmosphere.cinematic);governor.suspend(1);}
-let lastNow=0;
-document.addEventListener('visibilitychange',()=>{last=lastNow=performance.now();governor.suspend();if(document.hidden)keys.clear();});
+let lastNow=0,lastAsk=0;
+document.addEventListener('visibilitychange',()=>{last=lastNow=performance.now();governor.suspend();pace?.hitch(2);if(document.hidden)keys.clear();});
 // A phone's screen asks for 120 pictures a second. Drawing them all only heats it until it slows itself down: every second one is enough.
-function frame(now){if(mobile&&now-last<10.5){requestAnimationFrame(frame);return;}if(document.hidden){requestAnimationFrame(frame);return;}if(state.screen==='loading'){if(ready)requestAnimationFrame(frame);return;}renderer.info.reset();const t0=performance.now();draw(now);lastCpu=performance.now()-t0;const i=renderer.info;
+function frame(now){if(pace){pace.refresh(now-lastAsk);lastAsk=now;}if(pace?!pace.due(now-last):mobile&&now-last<10.5){requestAnimationFrame(frame);return;}if(document.hidden){requestAnimationFrame(frame);return;}if(state.screen==='loading'){if(ready)requestAnimationFrame(frame);return;}renderer.info.reset();const t0=performance.now();draw(now);lastCpu=performance.now()-t0;const i=renderer.info;
  gfx.frame(now-lastNow,lastCpu,{calls:i.render.calls,triangles:i.render.triangles,width:renderer.domElement.width,height:renderer.domElement.height,ratio:renderer.getPixelRatio(),geometries:i.memory.geometries,textures:i.memory.textures,govRatio:governor.ratio,shed:governor.shed});lastNow=now;requestAnimationFrame(frame);}
 function draw(now){
  const rawFrame=now-last,autoScale=gfx.settings.scale==='auto';
  if(state.screen==='driving'&&(autoScale||gfx.settings.far==='auto')){
-  if(governor.tick(rawFrame,lastCpu,rawFrame/1000,autoScale))applyGovernor();
- }else governor.suspend(1);
+  if(pace?.tick(rawFrame,rawFrame/1000,governor.shed===3)){governor=newGovernor(pace.ms);applyGovernor();}
+  else if((!pace||pace.settled)&&governor.tick(rawFrame,lastCpu,rawFrame/1000,autoScale))applyGovernor();
+ }else{governor.suspend(1);pace?.hitch(2);}
  const dt=clamp(rawFrame/1000,.001,.05);last=now;elapsed+=dt;
  const simDt=dt*(window.__sgmts?.simulationRate??1)*ffRate;
  if(state.screen==='driving'){if(ffRate>1){const why=ffBlock();if(why){ffRate=1;toast('Fast-forward off · '+why);}}let rest=simDt;while(rest>0){let d=Math.min(rest,mobile?1/30:1/60);if(state.avatar==='drive')update(d);else{const held=[...keys];keys.clear();update(d);held.forEach(k=>keys.add(k));}actors(d,{cosmetic:rest<=d+1e-9,simDt});if(state.avatar!=='drive')updateAvatar(d);rest-=d;}updateRiders(simDt);if(state.frameTimes.length<90000)state.frameTimes.push(rawFrame);else state.frameTimes[state.frames%90000]=rawFrame;state.frames++;}
@@ -2296,10 +2301,10 @@ function draw(now){
  const autoFar=captureWorld?3500:6000;// the whole city, always: a nearer limit, or one that moves with the load, slices towers into view
  const far=gfx.settings.far==='auto'?autoFar:gfx.settings.far;
  if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
- setView(renderer,camera);environment.update(subjectS,elapsed,camera.position);farDetail?.(camera.position,1-.15*governor.shed,raining(state.condition)?600:1900);if(kitCity?.userData.lod)kitCity.userData.lod.near=(mobile?180:320)*(raining(state.condition)?.7:1);// rain hides sooner
+ setView(renderer,camera);environment.update(subjectS,elapsed,camera.position);copies?.update(camera.position);farDetail?.(camera.position,1-.15*governor.shed,raining(state.condition)?600:1900);if(kitCity?.userData.lod)kitCity.userData.lod.near=LITE?-1e9/* painted walls only: nothing to pop in */:(mobile?180:320)*(raining(state.condition)?.7:1);// rain hides sooner
  breeze.value=elapsed*1.1;leafTrees?.update(camera);lawn?.update(camera);atmosphere.corners=FX.uFx.value.w*trialAt(camera.position.x,camera.position.z);
  railway.update(state.time,camera);const worldSoundLevel=state.screen==='driving'?1:state.screen==='menu'?.3:0;audio.updateRailwaySound(railway.trains,camera,worldSoundLevel,dt);
- if(state.screen==='driving')westernTerrain.update(camera.position.x,camera.position.z,now);
+ if(state.screen==='driving'&&!LITE)westernTerrain.update(camera.position.x,camera.position.z,now);
  {const cam=camera.position,dist=o=>o?cam.distanceTo(o):1e9,pos=a=>a.group?.visible===false?null:a.group?.position||a.sections?.[0].position;
   const driving=state.screen==='driving'&&state.mode!=='free'&&state.avatar==='drive';
   audio.setDrive(driving?Math.abs(state.v)*3.6:0,driving&&(keys.has('KeyW')||keys.has('ArrowUp')||keys.has('KeyF')||state.cruise),driving&&!state.park);
@@ -2321,7 +2326,7 @@ function draw(now){
   rainEffect.userData.time.value=elapsed;
  }
  atmosphere.update(dt,elapsed,renderedGround(look.x,look.z),rainEffect.visible&&cockpitLive());
- {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow&&sun.shadow.intensity){shadowTick++;const interval=mobile?2:(sunMovedSinceShadow?2:4);if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
+ {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow&&sun.shadow.intensity){shadowTick++;const interval=LITE?3:mobile?2:(sunMovedSinceShadow?2:4);if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
   corridorWeather?.track(vehicle.sections);
   if(corridorWorld)updateWet({renderer,scene,camera,s:subjectS,time:elapsed,lamps:environment.lampPositions,signals:environment.signals,sections:vehicle.sections,direct:!atmosphere.cinematic});
   const refreshFeed=feedDue(now,cockpitLive(),state.park&&Math.abs(state.v)<.01&&!state.doorTarget&&state.door===0);
@@ -2343,7 +2348,7 @@ function draw(now){
 }
 addEventListener('resize',()=>{governor.suspend(1);renderer.setSize(innerWidth,innerHeight);atmosphere.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();stackLayoutKey='';if(state.screen==='driving')placeStack();});
 setUiTheme(document.body.dataset.uiTheme);
-window.__sgmts={THREE:T,get sight(){return sight;},view:VIEW,wet:WET,effects:setEffects,lanes:{lane:laneOffset,back:returnOffset},get leafTrees(){return leafTrees;},get lawn(){return lawn;},get riders(){return riders;},get parkingLotLife(){return parkingLotLife;},get cityTraffic(){return cityTraffic;},playerCar,get cityPeople(){return cityPeople;},get cityCats(){return cityCats;},dogs,cats,updateRiders,bubbles,solid,crowdPeople,player,fitOneLine,state,atmosphere,STOPS,LENGTH,END_STOP,sample,LOOP,renderer,scene,camera,errors,reset,action,stopTarget,dockError,get ready(){return ready;},get vehicle(){return vehicle;},get manifest(){return manifest;},get signals(){return signalObjects;},get environment(){return environment;},get railway(){return railway;},railwaySoundStatus:audio.railwaySoundStatus,get traffic(){return traffic;},get ai(){return ai;},get crossers(){return crossers;},get cyclists(){return cyclists;},actors,update,terminalStep,terminalLength,weather,lightScene,nextDispatch,get depotVehicles(){return depotVehicles;},get walkers(){return walkerObjects;},get sitters(){return sitters;},get joggers(){return joggers;},get plazaPeople(){return plazaPeople;},seats,toggleSit,player,bikes,toggleAvatar,talk,updateAvatar,orbit,keys,aim,get birds(){return birds;},get stations(){return stations;},CAMERAS,signalAt,JUNCTIONS,setCamera:n=>{state.cam=n;resetOrbit();firstCamera=true;shadowForce=true;},pose:()=>poseTram(vehicle,state.s,state.lat),musicStatus:audio.musicStatus,announcementStatus:audio.announcementStatus,announce:audio.announce,proof:false,simulationRate:1,get ff(){return ffRate;},ffBlock,hudOverlaps,coach:()=>{const st=STOPS[state.index];return coach(st,st?(stopTarget(st)-state.s)*travelDirection():0,state.mode==='turnback',state.mode==='explore');},makeSchedule,clockText,NOSE,laneOffset,roadSection,get plots(){return cityPlotsDrawn;}};
+window.__sgmts={THREE:T,lite:LITE,pace,get governor(){return governor;},get sight(){return sight;},view:VIEW,wet:WET,effects:setEffects,lanes:{lane:laneOffset,back:returnOffset},get leafTrees(){return leafTrees;},get lawn(){return lawn;},get riders(){return riders;},get parkingLotLife(){return parkingLotLife;},get cityTraffic(){return cityTraffic;},playerCar,get cityPeople(){return cityPeople;},get cityCats(){return cityCats;},dogs,cats,updateRiders,bubbles,solid,crowdPeople,player,fitOneLine,state,atmosphere,STOPS,LENGTH,END_STOP,sample,LOOP,renderer,scene,camera,errors,reset,action,stopTarget,dockError,get ready(){return ready;},get vehicle(){return vehicle;},get manifest(){return manifest;},get signals(){return signalObjects;},get environment(){return environment;},get railway(){return railway;},railwaySoundStatus:audio.railwaySoundStatus,get traffic(){return traffic;},get ai(){return ai;},get crossers(){return crossers;},get cyclists(){return cyclists;},actors,update,terminalStep,terminalLength,weather,lightScene,nextDispatch,get depotVehicles(){return depotVehicles;},get walkers(){return walkerObjects;},get sitters(){return sitters;},get joggers(){return joggers;},get plazaPeople(){return plazaPeople;},seats,toggleSit,player,bikes,toggleAvatar,talk,updateAvatar,orbit,keys,aim,get stations(){return stations;},CAMERAS,signalAt,JUNCTIONS,setCamera:n=>{state.cam=n;resetOrbit();firstCamera=true;shadowForce=true;},pose:()=>poseTram(vehicle,state.s,state.lat),musicStatus:audio.musicStatus,announcementStatus:audio.announcementStatus,announce:audio.announce,proof:false,simulationRate:1,get ff(){return ffRate;},ffBlock,hudOverlaps,coach:()=>{const st=STOPS[state.index];return coach(st,st?(stopTarget(st)-state.s)*travelDirection():0,state.mode==='turnback',state.mode==='explore');},makeSchedule,clockText,NOSE,laneOffset,roadSection,get plots(){return cityPlotsDrawn;}};
 show('menu');$('#load').classList.add('hidden');
 boot();
 

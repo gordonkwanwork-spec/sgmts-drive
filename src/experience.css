@@ -809,3 +809,9 @@ html.mobile body:is([data-mode=service],[data-mode=control]) #touch-pad{display:
 html:not(.mobile) #home-sheet#home-sheet#home-sheet .journey .option-row[data-for=mode]{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 html.mobile #home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button b{font-size:13px!important}
 html.mobile #home-sheet#home-sheet#home-sheet .journey .option-row:is([data-for=condition],[data-for=mode]) button small{font-size:10px!important}
+/* Phones: frosted glass makes the chip blur the moving picture behind every button and panel, each frame, at the screen's full sharpness. Plain panels, a little more solid. */
+html:is(.mobile,.lite) *,html:is(.mobile,.lite) *::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html:is(.mobile,.lite) body[data-ui-theme=light]{--ui-panel:oklch(97% .015 235 / .84)}
+html:is(.mobile,.lite) body[data-ui-theme=dark]{--ui-panel:oklch(25% .04 246 / .84)}
+html:is(.mobile,.lite) body[data-ui-theme=light] #hud #next-panel{background:oklch(97% .015 235 / .72)!important}
+html:is(.mobile,.lite) body[data-ui-theme=dark] #hud #next-panel,html:is(.mobile,.lite) body:not([data-ui-theme]) #hud #next-panel{background:oklch(20% .03 246 / .72)!important}

@@ -17,7 +17,7 @@ export function createGraphicsPanel(host){
  const panel=document.createElement('section');panel.id='gfx-panel';panel.hidden=true;panel.setAttribute('aria-label','Graphics');
  const range=(key,label,min,max,step,fmt)=>`<div class="gfx-row"><span>${label}</span><output data-out="${key}"></output><label><input type="checkbox" data-auto="${key}"> Auto</label><input type="range" data-key="${key}" min="${min}" max="${max}" step="${step}"></div>`;
  panel.innerHTML=`<h3>Graphics / 畫質</h3>
-  <h4>Preset</h4><div class="gfx-chips" data-group="preset"><button data-preset="smooth">Smooth / 流暢</button><button data-preset="cinematic">Cinematic / 電影</button></div>
+  <h4>Preset</h4><div class="gfx-chips" data-group="preset"><button data-preset="lite">Lite / 輕量</button><button data-preset="smooth">Smooth / 流暢</button><button data-preset="cinematic">Cinematic / 電影</button></div>
   <h4>Rendering</h4>${range('scale','Render scale',.5,2,.05)}${range('far','Draw distance',300,3500,50)}
   <div class="gfx-row"><span>Sun shadows</span><div class="gfx-chips" data-group="shadow">${SHADOWS.map(([v,l])=>`<button data-shadow="${v}">${l}</button>`).join('')}</div></div>
   <label class="gfx-check"><input type="checkbox" data-flag="bloom"> Bloom (glow) · Cinematic only</label>
