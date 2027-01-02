@@ -881,7 +881,7 @@ function lightRoadUsers(night){
 }
 // ponytail: six nearby unshadowed lamps bound GPU cost; pavement glow remains for distant lamps.
 let streetLightTick=0;
-const streetLights=Array.from({length:6},()=>{const light=new T.PointLight(0xffe4bb,0,30,2);light.name='Local street illumination';scene.add(light);return light;});
+const streetLights=Array.from({length:mobile?0:6},()=>{const light=new T.PointLight(0xffe4bb,0,30,2);light.name='Local street illumination';scene.add(light);return light;});
 function lightStreetObjects(night){
  if(mobile||!night){streetLights.forEach(light=>light.intensity=0);return;}
  if(streetLightTick++%6)return;
@@ -1389,7 +1389,7 @@ function drawCabScreen(kind){const t=cabScreen(kind),x=t.image.getContext('2d');
 // One small render target per feed, one feed redrawn per frame (so each runs at a third of the frame rate), shadows left as they are.
 const FEED_SIZE=[320,200],feedTargets=[0,1,2].map(()=>{const t=new T.WebGLRenderTarget(FEED_SIZE[0],FEED_SIZE[1]);t.texture.colorSpace=T.SRGBColorSpace;t.texture.repeat.set(1,-1);
  t.texture.offset.set(0,1);return t;}),
- FEED_MAP={mirror_l:feedTargets[0].texture,mirror_r:feedTargets[1].texture,cctv:feedTargets[2].texture},feedCamera=new T.PerspectiveCamera(70,FEED_SIZE[0]/FEED_SIZE[1],.3,140);
+ FEED_MAP={mirror_l:feedTargets[0].texture,mirror_r:feedTargets[1].texture,cctv:feedTargets[2].texture},feedCamera=new T.PerspectiveCamera(70,FEED_SIZE[0]/FEED_SIZE[1],.3,mobile?90:140);// a phone shows them thumbnail-sized
 feedCamera.userData.isFeed=true;
 // The feeds are drawn the way the main view is, or every material would be compiled a second time, on the move, for them alone: seconds of stall on a
 // phone. In Smooth that is straight to screen colours (three treats an XR target so), which `isVideoTexture` tells the display to decode; in
@@ -1416,12 +1416,12 @@ function renderFeed(){
  const previous=renderer.getRenderTarget(),target=feedTargets[i];
  const screens=vehicle.cabDisplays.filter(n=>n.visible&&n.material.map===target.texture);
  for(const screen of screens)screen.visible=false;
- setSplatsVisibleForFeed(true);
+ setSplatsVisibleForFeed(true);if(mobile)kitCity?.userData.details(false);// chosen for the view ahead: hundreds of pieces, none of them in the mirror
  try{renderer.setRenderTarget(target);renderer.render(scene,feedCamera);}
  finally{
   renderer.setRenderTarget(previous);
   for(const screen of screens)screen.visible=true;
-  setSplatsVisibleForFeed(false);
+  setSplatsVisibleForFeed(false);if(mobile)kitCity?.userData.details(true);
   renderer.shadowMap.autoUpdate=auto;renderer.shadowMap.needsUpdate=need;
  }
 }
@@ -2183,7 +2183,7 @@ async function boot(){try{let loaded=0;
    if(!startupParams.has('bake'))return null;
    const route=(length,sample)=>({length,at:s=>{const q=sample(s);return {...q,y:q.y??renderedGround(q.x,q.z)};}}),branch=c=>{const L=c.getLength();return route(L,s=>{const q=c.getPointAt(Math.min(1,s/L)),t=c.getTangentAt(Math.min(1,s/L));return {x:q.x,z:q.z,tx:t.x,tz:t.z};});};
    return surveySeen(renderer,scene,skip,kitCity,[route(LENGTH,sample),route(LOOP.length,s=>LOOP.sample(s)),route(TIN_YING_RAMP.length,s=>TIN_YING_RAMP.sample(s)),branch(depotCurve),branch(depotInner)]);});
-  sight=createSight(scene,skip,kitCity,seen);
+  sight=createSight(scene,skip,kitCity,seen);kitCity.userData.quicken?.(renderer);
   // Things that move, and fittings with their own updates, go by the ground they stand on and by how far they can be made out.
   const under=(o,skip)=>{const l=[];o.traverse(m=>{if(m.isMesh&&!skip?.has(m))l.push(m);});return l;};
   const show=list=>{const masks=new Map();return on=>{for(const m of list())if(on)m.layers.mask=masks.get(m)??m.layers.mask;else{masks.set(m,m.layers.mask);m.layers.mask=UNSEEN;}};};
@@ -2192,7 +2192,7 @@ async function boot(){try{let loaded=0;
   for(const a of traffic)if(a.group)watch(a.group,6,mobile?450:700);
   const middle=new T.Box3();scene.updateMatrixWorld(true);
   scene.traverse(m=>{
-   if(m.isInstancedMesh&&/^(parked |ramp (trucks|wheels))/.test(m.name)&&m.boundingSphere)watch(m,m.boundingSphere.radius,900,()=>m.boundingSphere.center);
+   if(m.isInstancedMesh&&/^(parked |ramp (trucks|wheels))/.test(m.name)&&m.boundingSphere)watch(m,m.boundingSphere.radius,mobile?600:900,()=>m.boundingSphere.center);
    else if(m.isMesh&&!m.isSkinnedMesh&&/^(Station adverts|Billboard|Arrival screen|Lift door|Fence banner)/.test(m.name)){const s=middle.setFromObject(m).getBoundingSphere(new T.Sphere());if(s.radius<60)watch(m,s.radius,700,()=>s.center);}
   });
  }
@@ -2270,7 +2270,8 @@ function applyGovernor(){
  const keep=1-.15*governor.shed;setSceneryScale(keep);setGraphics(atmosphere.cinematic);governor.suspend(1);}
 let lastNow=0;
 document.addEventListener('visibilitychange',()=>{last=lastNow=performance.now();governor.suspend();if(document.hidden)keys.clear();});
-function frame(now){if(document.hidden){requestAnimationFrame(frame);return;}if(state.screen==='loading'){if(ready)requestAnimationFrame(frame);return;}renderer.info.reset();const t0=performance.now();draw(now);lastCpu=performance.now()-t0;const i=renderer.info;
+// A phone's screen asks for 120 pictures a second. Drawing them all only heats it until it slows itself down: every second one is enough.
+function frame(now){if(mobile&&now-last<10.5){requestAnimationFrame(frame);return;}if(document.hidden){requestAnimationFrame(frame);return;}if(state.screen==='loading'){if(ready)requestAnimationFrame(frame);return;}renderer.info.reset();const t0=performance.now();draw(now);lastCpu=performance.now()-t0;const i=renderer.info;
  gfx.frame(now-lastNow,lastCpu,{calls:i.render.calls,triangles:i.render.triangles,width:renderer.domElement.width,height:renderer.domElement.height,ratio:renderer.getPixelRatio(),geometries:i.memory.geometries,textures:i.memory.textures,govRatio:governor.ratio,shed:governor.shed});lastNow=now;requestAnimationFrame(frame);}
 function draw(now){
  const rawFrame=now-last,autoScale=gfx.settings.scale==='auto';

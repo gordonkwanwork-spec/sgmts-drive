@@ -10,6 +10,9 @@ import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 
 // ---- Height fog with aerial perspective, patched into every built-in material ----
 export const ATMOS={uSunDir:{value:new T.Vector3(0,1,0)},uSunFog:{value:new T.Color()},uFogFalloff:{value:.03},uFogBase:{value:0},uClearAir:{value:0},uFogHigh:{value:new T.Vector4()}};// uFogHigh: the sky's colour well above the horizon, and 1 once set
+// A lamp that is off, or does not reach this spot, adds nothing: leave it out of the sum. By night 17 lamps were worked out in full for every pixel,
+// three times the cost of a day picture. The sun (the last of the three loops) stays as it is.
+{let n=0;T.ShaderChunk.lights_fragment_begin=T.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight,/g,m=>n++<2?'if ( directLight.visible ) '+m:m);if(n!==3)console.warn('lights_fragment_begin has changed: '+n);}
 T.ShaderChunk.fog_pars_vertex='#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogWorld;\n#endif';
 // World-space ray from the camera: rotate the view-space position back with the transposed view matrix.
 T.ShaderChunk.fog_vertex='#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n vFogWorld = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n#endif';

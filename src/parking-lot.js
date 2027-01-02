@@ -288,17 +288,27 @@ function instanceVehicleSet(parent, template, matrices, name) {
   if (!by.has(n.material)) by.set(n.material, []);
   by.get(n.material).push(geo);
  });
+ // One mesh per car park and not one for the city: in a single piece it was always partly in view, 170,000 triangles wherever the tram was.
+ const places = new Map();
+ for (const m of matrices) {
+  const k = Math.floor(m.elements[12] / 160) + ',' + Math.floor(m.elements[14] / 160);
+  if (!places.has(k)) places.set(k, []);
+  places.get(k).push(m);
+ }
  for (const [mat, geos] of by) {
   if (!geos.every(g => g.attributes.uv)) geos.forEach(g => g.deleteAttribute('uv'));
-  const mesh = new T.InstancedMesh(mergeGeometries(geos), mat, matrices.length);
+  const geometry = mergeGeometries(geos);
   geos.forEach(g => g.dispose());
-  matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.name = name;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.computeBoundingSphere();
-  parent.add(mesh);
+  for (const list of places.values()) {
+   const mesh = new T.InstancedMesh(geometry, mat, list.length);
+   list.forEach((m, i) => mesh.setMatrixAt(i, m));
+   mesh.instanceMatrix.needsUpdate = true;
+   mesh.name = name;
+   mesh.castShadow = true;
+   mesh.receiveShadow = true;
+   mesh.computeBoundingSphere();
+   parent.add(mesh);
+  }
  }
 }
 

@@ -10,6 +10,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {planSite,Sink,standInKit,FAMILIES,PROPS,TYPES,MODERN_TYPES,hash} from './hk-modern-plan.js';
 import {FACADE,STYLE} from '../facade-shader.js';
+import {quickDraw} from './quick-draw.js';
 import {FX,FX_LIB,FX_RELIEF,FX_GLOSS} from '../../look-trial.js';
 export {MODERN_TYPES,TYPES};
 // The planner's paints are screen colours; light is computed in linear values.
@@ -250,7 +251,9 @@ function build(root,kit,sink){const buckets=new Map(),bridges=connectMallBridges
   for(const bi of dirty){const mesh=meshes[bi],{master,ranges}=mesh.userData,A=mesh.instanceMatrix,Ti=mesh.geometry.attributes.iTint;let c=0;
    for(const [r,start,count,k] of ranges){if(!recs[r]?.near||!(recs[r].sides>>k&1))continue;A.array.set(master.mat.subarray(start*16,(start+count)*16),c*16);Ti.array.set(master.tint.subarray(start*4,(start+count)*4),c*4);c+=count;}
    mesh.count=c;mesh.visible=c>0;A.clearUpdateRanges();A.addUpdateRange(0,c*16);A.needsUpdate=true;Ti.clearUpdateRanges();Ti.addUpdateRange(0,c*4);Ti.needsUpdate=true;}
-  dirty.clear();};
+  if(dirty.size)quick?.refresh();dirty.clear();};
+ // Once the pieces are final: one object per material instead of one per part. `details(false)` leaves only the shells (the cab's small mirrors).
+ let quick=null;root.userData.quicken=renderer=>{quick=quickDraw(renderer,meshes.filter(m=>m.userData.master.mat.length));};root.userData.details=on=>quick?.show(on);
  let lastRenderFrame=-1;
  const onBeforeRender=(renderer,scene,camera)=>{const env=scene.environmentIntensity??1;NIGHT.value=scene.userData.nightLights??1-Math.min(1,Math.max(0,(env-.12)/.38));if(!camera.isPerspectiveCamera||camera.userData?.isFeed||camera.parent?.isCubeCamera||camera.parent?.type==='CubeCamera')return;const f=renderer?.info?.render?.frame;if(f!=null){if(lastRenderFrame===f)return;lastRenderFrame=f;}update(camera);};   // ignore shadow, feed and reflection cameras: their passes flipped the LOD every frame (re-upload + blinking)
  for(const shell of shellMeshes)shell.onBeforeRender=onBeforeRender;
