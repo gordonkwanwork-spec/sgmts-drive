@@ -413,7 +413,7 @@ body #load{overflow:hidden}
 .gfx-check{display:flex;gap:6px;align-items:flex-start;margin:5px 0}
 .gfx-metrics{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;padding-left:2px}
 .gfx-metrics input:disabled+*,.gfx-metrics label:has(input:disabled){opacity:.45}
-#perf-stats{position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:30;pointer-events:none;white-space:pre;font:12px/1.4 ui-monospace,Menlo,monospace;background:#000b;color:#d6f5e8;padding:6px 10px;border-radius:8px}
+#perf-stats{position:fixed;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top));z-index:30;pointer-events:none;white-space:pre;font:12px/1.4 ui-monospace,Menlo,monospace;background:#000b;color:#d6f5e8;padding:6px 10px;border-radius:8px}
 /* Drive around town (src/town-hud.js): the sandbox-style top bar and round city radar replace the corridor minimap and next-stop panel. */
 #town-bar,#town-radar{display:none}
 body:is([data-town=on],[data-avatar=car]) #town-bar{display:flex;position:fixed;top:12px;left:50%;transform:translateX(-50%);gap:8px;z-index:16;pointer-events:auto}

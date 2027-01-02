@@ -46,8 +46,8 @@ export function halvePictures(scene){
 }
 
 // Fewer triangles for the same outline. The build works it out once, for every shape in the finished town (baked.js), as a shorter list of the
-// corners that are already there; a shape changed since, or a game without the build's results, keeps its own. Land stays as it is: roads lie on it.
-const LAND=/terrain|illumination|orthophoto|leaf-|Backdrop hills|Cloud deck|Night sky|ground|sky/i,FLAT=/^Drawn street network|^Plot paving/;
+// corners that are already there; a shape changed since, or a game without the build's results, keeps its own. Land stays as it is: roads lie on it. So does the driver's cab, seen from half a metre.
+const LAND=/^cab_|_nose$|terrain|illumination|orthophoto|leaf-|Backdrop hills|Cloud deck|Night sky|ground|sky/i,FLAT=/^Drawn street network|^Plot paving/;
 const ownerOf=m=>{let top=m;while(top.parent?.parent)top=top.parent;return {name:m.name||top.name,top:top.name};};
 function keyOf(g,name){const p=g.attributes.position.array,n=p.length;let h=0;for(let i=0;i<64;i++)h=(Math.imul(h,31)+Math.round(p[Math.floor(i*n/64)]*50))|0;return name+'|'+n+'|'+g.index.count+'|'+h;}
 function shapes(scene){
@@ -136,4 +136,31 @@ export function createPace(steps=[1000/60,25,1000/30]){
    if(trial){trial=false;patience=Math.min(600,patience*2);}at++;if(steps[at]<30&&!(fast<10))at++;
    avg=steps[at];slow=held=0;wait=1;return true;},
   hitch(seconds=1){wait=Math.max(wait,seconds);}};
+}
+
+// The renderer walks the whole town three times a picture (has it moved? is it seen? does it throw a shadow?) for a few hundred things that are drawn. Here
+// it gets a list: whatever moves by itself, and the still pieces that are not put away. The list is made anew every few pictures and after any jump, so a
+// group that is shown late is late by a tenth of a second at most, far off; the scene itself stays as it is for everyone else.
+const PUT_AWAY=1<<30;// UNSEEN, view-schedule.js
+export function liveList(scene){
+ const list=[],take=o=>{
+  if(!o.visible)return;const drawn=o.isMesh||o.isLine||o.isPoints||o.isSprite;
+  if(o.matrixAutoUpdate||o.isLight||o.isBone||o.isSkinnedMesh||drawn&&o.children.length&&o.layers.mask!==PUT_AWAY){list.push(o);return;}
+  if(o.matrixWorldNeedsUpdate)o.updateMatrixWorld();
+  if(drawn&&o.layers.mask!==PUT_AWAY){list.push(o);return;}
+  for(const c of o.children)take(c);};
+ for(const c of scene.children)if(!c.visible)list.push(c);else take(c);// those at the top may be shown at any moment
+ return list;
+}
+export function shortWalk(renderer,scene,every=5){
+ const draw=renderer.render;let list=null,people=[],turn=0,count=0;const last=new T.Vector3(1e9,0,0),seen=new T.Frustum(),both=new T.Matrix4(),about=new T.Sphere(),jointed=new WeakMap();
+ // A person is some seventy joints to place. Those out of the picture are left out of it whole.
+ const figure=o=>{let is=jointed.get(o);if(is===undefined){is=false;if(o.isGroup||o.type==='Object3D')o.traverse(b=>{is||=b.isBone;});jointed.set(o,is);}return is;};
+ renderer.render=function(s,camera){
+  if(s!==scene)return draw.call(this,s,camera);
+  const all=scene.children,p=camera.position;if(!list||++turn>=every||all.length!==count||p.distanceToSquared(last)>100){list=liveList(scene);people=list.filter(figure);if(people.length)list=list.filter(o=>!figure(o));turn=0;count=all.length;last.copy(p);}
+  camera.updateMatrixWorld();seen.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));const n=list.length;
+  for(const o of people)if(o.visible&&(about.center.copy(o.position),about.radius=5,seen.intersectsSphere(about)))list.push(o);
+  scene.children=list;try{draw.call(this,s,camera);}finally{scene.children=all;list.length=n;}};
+ return ()=>{list=null;};
 }

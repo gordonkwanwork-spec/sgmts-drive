@@ -1,6 +1,6 @@
 import {routeDistance,trimSurvey} from './street/drive-visibility.js';
-import {joinStill,standIn} from './join.js';
-import {fullReach,LITE,MIRROR,mirrorView,recordShapes,lighterShapes,setLite,simplerLight,restHidden,halvePictures,nearCopies,createPace,liteReach} from './lite.js';
+import {blockGlow,joinPlain,joinStill,standIn} from './join.js';
+import {fullReach,LITE,shortWalk,MIRROR,mirrorView,recordShapes,lighterShapes,setLite,simplerLight,restHidden,halvePictures,nearCopies,createPace,liteReach} from './lite.js';
 import {UNSEEN,cutUp,cabSchedule,detailCull,quickFigureBounds,renderViews} from './view-schedule.js';
 import {createRain,lightWindows,roadReflections} from './street/weather-effects.js';
 import {promenadePose,riverFrames} from './a2-river.js';
@@ -109,7 +109,8 @@ import {groundAt,walkStep,passengerLine,followWalking,JUMP_SPEED,GRAVITY,setExte
 import {addSolidRoot,collectSolids,wallSlide,clearView,prepareNear,resetView} from './collision.js';
 import {mergeByMaterial} from './batching.js';
 import {RIDE_SEATS,DOORWAYS,PITCH,FLOOR_Y,STAND_EYE,SIT_EYE,seatZ,sectionOf,nearestSeat,aisleStep,rideCues,arrivalRows} from './passenger.js';
-import {addArrivalScreens,drawArrivalBoard} from './arrival-screens.js';
+import {createCabWeather,setCabLight} from './cab.js';
+import {WEATHER,addArrivalScreens,drawArrivalBoard} from './arrival-screens.js';
 import {drawTramScreens,INSIDE_GLASS_OPACITY} from './tram-interior.js';
 import {createRiders} from './riders.js';
 import {createPlatformCrowd} from './station-crowd.js';
@@ -261,10 +262,10 @@ function applySatelliteImagery(visible,root){
   material.needsUpdate=true;
  }
 }
-let copies=null,gfx=null,shadowTick=0,shadowForce=true,sunMovedSinceShadow=false,lastCpu=0;
+let joinedPlain=null,copies=null,gfx=null,shadowTick=0,shadowForce=true,sunMovedSinceShadow=false,lastCpu=0;
 // `castShadow` is compiled into every material: turning it off on the move rebuilt some 40 of them, seconds of stall on a phone. At night, and when
 // the governor gives shadows up, they fade to nothing and are not redrawn instead. Only the Graphics panel's own Off really removes them.
-function sunShadow(on){sun.castShadow=on;sun.shadow.intensity=!dark(state.condition)&&governor.shed<3?1:0;}
+function sunShadow(on){sun.castShadow=on;sun.shadow.intensity=!dark(state.condition)&&governor.shed<3&&!(LITE&&raining(state.condition))/* an overcast sky throws none, and they are a tenth of a phone's work */?1:0;}
 function shadowMap(size){shadowForce=true;sunShadow(size>0);if(size>0&&sun.shadow.mapSize.x!==size){sun.shadow.mapSize.setScalar(size);sun.shadow.map?.dispose();sun.shadow.map=null;}}
 function setGraphics(cinematic,g=gfx?.settings){atmosphere.setCinematic(cinematic);const s=g?.shadow;shadowMap(s==null||s==='auto'?shadowSize(cinematic):s);}
 setGraphics(cinematicGraphics);renderer.info.autoReset=false;// the performance overlay counts every pass of a frame
@@ -394,7 +395,7 @@ function poseTram(t,s,lat,reverse=false,door=0,loop=false){
  t.openDoors(side=>side===(t.isAI?boardingSide(t,STOPS[t.stopIndex]):state.doorSide)?door:0);t.ends(t.flipped);
 }
 const junctions=JUNCTIONS,ALL_CROSSINGS=[...JUNCTIONS,...UNDERPASSES].filter(crossingAllowed),NON_BRIDGE_JUNCTIONS=ALL_CROSSINGS.filter(j=>!CYCLE_BRIDGES.includes(j));
-const pedStep=(g,sit=false)=>{const d2=g.position.distanceToSquared(camera.position);return sit?(d2>1600?1/6:1/240):(d2>4225?1/10:1/240);};
+const _pedWay=new T.Vector3(),_pedAt=new T.Vector3(),pedStep=(g,sit=false)=>{const d2=g.position.distanceToSquared(camera.position);if(LITE&&d2>36&&camera.getWorldDirection(_pedWay).dot(_pedAt.copy(g.position).sub(camera.position))<0)return 1/3;/* behind us */return sit?(d2>1600?1/6:1/240):(d2>4225?1/10:LITE&&d2>100?1/26:1/240);};// a phone draws some thirty pictures: no need to bend every knee for each
 // Signal heads come from the street furniture data (traffic_signal items, params.junction + axis); phases stay per junction.
 function makeSignals(){
  for(const j of junctions){const r=sample(j.s);if(!j.underpass&&r.elevated)continue;signalObjects.push({...j,s:j.s-j.stop,centre:j.s,passed:false,heads:[]});}
@@ -581,7 +582,7 @@ function scooterGroup(i){const g=new T.Group();g.name='scooter-rider';const dark
  part(new T.BoxGeometry(.17,.05,.62),dark,0,.14,0);part(new T.CylinderGeometry(.018,.018,1.02),dark,0,.63,-.33,-.12);part(new T.CylinderGeometry(.015,.015,.48),dark,0,1.12,-.39,0).rotation.z=Math.PI/2;
  const wheels=[-.36,.3].map(z=>part(new T.CylinderGeometry(.1,.1,.05,14).rotateZ(Math.PI/2),tyre,0,.1,z));
  const rider=streetModel('pedestrian_'+(i*4+1)%PEDESTRIAN_COUNT);rider.position.set(0,.17,.03);rider.userData.scooterRider=true;rider.getObjectByName('contact shadow').visible=false;g.add(rider);g.userData.rider=rider;g.userData.wheels=wheels;return g;}
-function makeScooters(){for(let i=0;i<14;i++){const g=scooterGroup(i);scene.add(g);scooters.push({group:g,s:(i+.5)/14*BASE_LENGTH,side:i%2?1:-1,dir:i%3?1:-1,v:3.6+(i%4)*.5,lean:0});}}
+function makeScooters(){for(let i=0;i<14;i++){const g=scooterGroup(i);if(LITE)standIn(g,{stop:/^pedestrian/}).show(true);scene.add(g);scooters.push({group:g,s:(i+.5)/14*BASE_LENGTH,side:i%2?1:-1,dir:i%3?1:-1,v:3.6+(i%4)*.5,lean:0});}}
 function scooterOk(s){const r=sample(s);return !r.elevated&&s>40&&s<BASE_END-40&&!BASE_STOPS.some(st=>Math.abs(st.s-s)<st.footprintLength/2+48)&&!JUNCTIONS.some(j=>Math.abs(j.s-s)<j.halfWidth+14)&&Math.abs(s-DEPOT.gate)>20;}
 function updateScooters(dt){const subject=viewS(),vis=mobile?150:220;for(const c of scooters){let next=c.s+c.dir*c.v*dt;if(!scooterOk(next)){c.dir*=-1;next=c.s;if(!scooterOk(next)){c.s=(c.s+97)%BASE_LENGTH;continue;}}c.s=next;
   const g=c.group;g.visible=Math.abs(c.s-subject)<vis;if(!g.visible)continue;const r=sample(c.s),lat=c.side*(roadSection(c.s).right+1.2+(c.dir===c.side?0:.9));
@@ -591,7 +592,7 @@ function makeStreetLife(){
  for(const [x,z] of a2Benches)for(const dx of [-.8,.8]){const p=worldCoordinates(x+dx,z);seats.push({...p,y:pavingY(x,z),heading:a2Rail.heading+Math.PI,seat:.505,s:project(p.x,p.z),station:1,side:0});}
  const occupiedPlatforms=new Set();for(const seat of seats){const key=seat.station+':'+seat.side;if(!seat.side||occupiedPlatforms.has(key))continue;const group=stationPerson(STOPS[seat.station].s,6+seat.station);if(!group)continue;occupiedPlatforms.add(key);group.name='seated-pedestrian';group.position.set(seat.x,seat.y,seat.z);group.rotation.y=seat.heading;group.userData.action={sit:seat.seat};scene.add(group);seat.taken=true;sitters.push({group,s:seat.s,seat});}
  for(const [i,c] of [...CROSSINGS,...JUNCTIONS.map(j=>({s:crossingGeometry(j).crossS[1],station:j.name,signal:j.c}))].entries()){const group=stationPerson(c.s,i);if(!group)continue;group.name='crossing-pedestrian';scene.add(group);crossers.push({...c,group,dir:i%2?1:-1,wait:5+i%7,active:false});}
- for(let i=0;i<20;i++){const group=streetModel('cyclist'),wheels=['bike_wheel_front','bike_wheel_rear'].map(n=>group.getObjectByName(n)),rider=group.getObjectByName('seated_rider'),c={group,wheels,rider,s:rideablePosition(BASE_LENGTH*(i+.5)/20),dir:i%2?1:-1,v:0,phase:i};poseCyclist(c,0);scene.add(group);cyclists.push(c);}
+ for(let i=0;i<20;i++){const group=streetModel('cyclist'),wheels=['bike_wheel_front','bike_wheel_rear'].map(n=>group.getObjectByName(n)),rider=group.getObjectByName('seated_rider'),c={group,wheels,rider,s:rideablePosition(BASE_LENGTH*(i+.5)/20),dir:i%2?1:-1,v:0,phase:i};poseCyclist(c,0);if(LITE)standIn(group,{stop:/^seated_rider$/,model:'bike',any:true}).show(true);scene.add(group);cyclists.push(c);}
  const st=STOPS[1];
  // Remaining station identities stroll in the plaza without duplicating platform passengers.
  for(const [i,[x,z]] of [[-21,68],[-20,-2],[-36,-90]].entries()){
@@ -854,7 +855,7 @@ function makeStopMarkers(){const cjk='"PingFang HK","Noto Sans CJK TC","Microsof
 
 const headlights=[-1,1].map(side=>{const light=new T.SpotLight(0xe5efff,0,65,.4,.6,1.5);light.userData.side=side;scene.add(light,light.target);return light;});
 function weather(){const rain=raining(state.condition),night=dark(state.condition);streetLightTick=0;peopleGlowTick=0;atmosphere.setCondition(state.condition);corridorWeather?.(rain);setWetWeather(state.condition,rain,night);facadeLighting?.(night);shadowForce=true;sunShadow(gfx.settings.shadow!==0);// moonlight (0.12) shadows are barely visible but re-render the whole scene into a 4096² map every frame
- environment.weather(rain);environment.setNight(night);extensionWorld?.night(night);extensionStations?.night(night);lightVillageWindows(villageHouses,night);scene.userData.nightLights=treeNight.value=tramNight.value=night?1:0;trafficLights(night);railway?.setNight(night);environment.markingMaterial.emissive.set(0xece8d3);environment.markingMaterial.emissiveIntensity=night?.22:0;for(const m of environment.nightMaterials){m.emissive.copy(m.color);m.emissiveIntensity=night?.8:0;}environment.materials.lamp.emissiveIntensity=night?2.4:0;setInteriorLighting(night);setBillboardLighting(scene,night);for(const actor of [...traffic,...cyclists,...(playerCar.group?[playerCar]:[])])actor.group.traverse(n=>{if(!n.isMesh)return;const mn=n.material?.name;if(['light','red'].includes(mn)){n.material.emissive.copy(n.material.color);n.material.emissiveIntensity=night?4:.35;}else if(mn==='minibus_cabin'||mn==='minibus_sign'){n.material.emissiveIntensity=night?1.8:.50;}});scene.traverse(n=>{if(n.isLight&&n!==sun&&n!==ambient&&!n.userData.daylight){if(!night)n.intensity=0;n.visible=night&&n.name!=='Tuen Ma headlight beam';}});$('#night').textContent=night?'Scene: Day':'Scene: Night';}
+ environment.weather(rain);environment.setNight(night);extensionWorld?.night(night);extensionStations?.night(night);lightVillageWindows(villageHouses,night);scene.userData.nightLights=treeNight.value=tramNight.value=night?1:0;trafficLights(night);railway?.setNight(night);environment.markingMaterial.emissive.set(0xece8d3);environment.markingMaterial.emissiveIntensity=night?.22:0;for(const m of environment.nightMaterials){m.emissive.copy(m.color);m.emissiveIntensity=night?.8:0;}environment.materials.lamp.emissiveIntensity=night?2.4:0;setInteriorLighting(night);setBillboardLighting(scene,night);for(const actor of [...traffic,...cyclists,...(playerCar.group?[playerCar]:[])])actor.group.traverse(n=>{if(!n.isMesh)return;const mn=n.material?.name;if(['light','red'].includes(mn)){n.material.emissive.copy(n.material.color);n.material.emissiveIntensity=night?4:.35;}else if(mn==='minibus_cabin'||mn==='minibus_sign'){n.material.emissiveIntensity=night?1.8:.50;}});scene.traverse(n=>{if(n.isLight&&n!==sun&&n!==ambient&&!n.userData.daylight){if(!night)n.intensity=0;n.visible=night&&n.name!=='Tuen Ma headlight beam';}});$('#night').textContent=night?'Scene: Day':'Scene: Night';blockGlow(night,new Set(stations.slice(0,BASE_STOPS.length).map(s=>s.root)));}
 function setInteriorLighting(night){for(const tram of [vehicle,...ai,...depotVehicles].filter(Boolean)){const level=tram.isDepot?.18:1.35;for(const section of tram.sections)section.traverse(n=>{if(n.name==='Passenger ceiling light')n.intensity=night?6*level:0;if(n.name==='Interior ceiling LED'){n.visible=night;n.material.color.setHex(tram.isDepot?0x625f58:0xfff0da);}if(n.name==='Interior light spill')n.visible=night&&!tram.isDepot;if(!n.isMesh||!n.material?.emissive||n.material.userData.kit)return;const m=n.material;if(m.name==='glass'){m.transparent=true;m.opacity=night?.32:.92;m.depthWrite=false;m.emissive.set(night?0x8b9b8d:0);m.emissiveIntensity=night?.15*level:0;}else if(m.name==='cabin_led'){m.emissive.set(0xffeed5);m.emissiveIntensity=night?3*level:0;}else if(!['light','red','led_orange'].includes(m.name)&&!m.name.startsWith('btn_')&&!n.name.startsWith('cab_display')){m.emissive.copy(m.color);const saloon=n.parent?.name.startsWith('passenger_interior');m.emissiveIntensity=(night?(saloon?.39:m.name==='blue'||m.name==='yellow'?.39:.048):saloon?.14:0)*level;/* saloon lights stay on by day */}});}
  for(const station of stations.slice(0,BASE_STOPS.length))station.root.traverse(n=>{if(n.name==='Station canopy LED')n.visible=night;if(n.isMesh&&n.material?.emissive&&n.material.name!=='light'&&!n.name.startsWith('Billboard')){n.material.emissive.copy(n.material.color);n.material.emissiveIntensity=night?(n.material.name.startsWith('sign_text')?1.8:.12):(n.material.name.startsWith('sign_text')?.25:0);}});
 }
@@ -1377,23 +1378,10 @@ function actors(dt,{cosmetic=true,simDt=dt}={}){const subjectS=viewS();
  }
 
 }
-const cabDisplay=document.createElement('canvas');cabDisplay.width=512;cabDisplay.height=320;const cabTexture=new T.CanvasTexture(cabDisplay);cabTexture.colorSpace=T.SRGBColorSpace;cabTexture.flipY=false;
-// Cab screens after the reference cab: operating HMI left, saloon CCTV right, camera monitors on the A-pillars.
-const cabScreens={};let cabHmiKey='';
-function cabScreen(kind){if(!cabScreens[kind]){const c=document.createElement('canvas');c.width=512;c.height=320;const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.flipY=false;cabScreens[kind]=t;drawCabScreen(kind);}return cabScreens[kind];}
-function drawCabScreen(kind){const t=cabScreen(kind),x=t.image.getContext('2d');x.fillStyle='#0b1a22';x.fillRect(0,0,512,320);x.font='bold 24px sans-serif';x.textBaseline='middle';
- if(kind==='hmi'){x.fillStyle='#16303c';x.fillRect(0,0,512,44);x.fillStyle='#d7f3e7';x.fillText('SGMTS  車輛狀態 VEHICLE STATUS',14,23);const open=state.door>.1;
-  for(let i=0;i<3;i++){x.strokeStyle='#6bb9c6';x.lineWidth=3;x.strokeRect(22+i*160,62,142,62);x.fillStyle='#d7f3e7';x.fillText('ABC'[i],84+i*160,93);for(const k of [0,1]){x.fillStyle=open&&state.doorSide===1?'#f2c14e':'#46d17c';x.fillRect(40+i*160+k*70,58,26,8);x.fillStyle=open&&state.doorSide===-1?'#f2c14e':'#46d17c';x.fillRect(40+i*160+k*70,120,26,8);}}
-  [['DOORS 車門',open?'OPEN':'LOCKED',open?'#f2c14e':'#46d17c'],['BRAKE 制動',state.park?'APPLIED':'RELEASED',state.park?'#f2c14e':'#46d17c'],['BATTERY 電池',Math.round(state.battery)+'%','#46d17c'],['GUIDANCE 導向',state.guide?'ON':'MANUAL',state.guide?'#46d17c':'#f2c14e'],['HVAC 空調','AUTO 24°C','#46d17c']].forEach(([k,v,c],i)=>{x.fillStyle='#9fc6cf';x.fillText(k,26,160+i*32);x.fillStyle=c;x.fillText(v,300,160+i*32);});}
- else if(kind==='cctv'){for(let i=0;i<4;i++){const ox=(i%2)*256,oy=(i>>1)*160,g=x.createLinearGradient(0,oy,0,oy+160);g.addColorStop(0,'#b8c0c0');g.addColorStop(1,'#59605f');x.fillStyle=g;x.fillRect(ox+3,oy+3,250,154);x.fillStyle='#8e9493';x.beginPath();x.moveTo(ox+60,oy+157);x.lineTo(ox+110,oy+70);x.lineTo(ox+146,oy+70);x.lineTo(ox+196,oy+157);x.fill();x.fillStyle='#d9803a';for(const s of [-1,1])for(let k=0;k<3;k++)x.fillRect(ox+128+s*(40+k*14)-6,oy+100+k*16,12,14+k*4);x.fillStyle='#fff';x.font='16px sans-serif';x.fillText('CAM '+(i+1),ox+10,oy+16);}}
- else{const flip=kind==='mirror_r'?-1:1,g=x.createLinearGradient(0,0,0,320);g.addColorStop(0,'#9fc3d8');g.addColorStop(.45,'#dfe8e6');g.addColorStop(.46,'#6c706e');g.addColorStop(1,'#3d403f');x.fillStyle=g;x.fillRect(0,0,512,320);x.save();if(flip<0){x.translate(512,0);x.scale(-1,1);}
-  x.strokeStyle='#f1f1e6';x.lineWidth=5;x.setLineDash([26,22]);x.beginPath();x.moveTo(330,146);x.lineTo(470,320);x.moveTo(250,146);x.lineTo(120,320);x.stroke();x.setLineDash([]);x.fillStyle='#e8e3d8';x.beginPath();x.moveTo(0,40);x.lineTo(90,120);x.lineTo(90,320);x.lineTo(0,320);x.fill();x.fillStyle='#e36a1a';x.fillRect(0,250,90,14);x.restore();x.fillStyle='#fff';x.font='18px sans-serif';x.fillText(flip>0?'L REAR':'R REAR',flip>0?420:14,20);}
- t.needsUpdate=true;}
-// Live cab monitors (cockpit view only): rear-left and rear-right cameras on the A-pillar screens, and the platform camera on the CCTV screen.
-// One small render target per feed, one feed redrawn per frame (so each runs at a third of the frame rate), shadows left as they are.
-const FEED_SIZE=[320,200],feedTargets=[0,1,2].map(()=>{const t=new T.WebGLRenderTarget(FEED_SIZE[0],FEED_SIZE[1]);t.texture.colorSpace=T.SRGBColorSpace;t.texture.repeat.set(1,-1);
- t.texture.offset.set(0,1);return t;}),
- FEED_MAP={mirror_l:feedTargets[0].texture,mirror_r:feedTargets[1].texture,cctv:feedTargets[2].texture},feedCamera=new T.PerspectiveCamera(70,FEED_SIZE[0]/FEED_SIZE[1],.3,mobile?90:140);// a phone shows them thumbnail-sized
+// The platform camera, on the desk's right-hand screen while the tram stands at a station. The rest of the cab's screens are drawn (cab.js): three
+// live cameras cost a phone as much as the view ahead.
+const FEED_SIZE=[320,232],feedTarget=new T.WebGLRenderTarget(...FEED_SIZE);feedTarget.texture.colorSpace=T.SRGBColorSpace;
+const feedCamera=new T.PerspectiveCamera(60,FEED_SIZE[0]/FEED_SIZE[1],.3,mobile?90:140);
 feedCamera.userData.isFeed=true;
 // The feeds are drawn the way the main view is, or every material would be compiled a second time, on the move, for them alone: seconds of stall on a
 // phone. In Smooth that is straight to screen colours (three treats an XR target so), which `isVideoTexture` tells the display to decode; in
@@ -1401,23 +1389,21 @@ feedCamera.userData.isFeed=true;
 let feedsDirect=null;
 function matchFeeds(direct){
  if(direct===feedsDirect)return;feedsDirect=direct;
- for(const t of feedTargets){t.dispose();t.isXRRenderTarget=t.texture.isVideoTexture=direct;t.texture.internalFormat=direct?'RGBA8':null;t.texture.update=()=>{};}
+ {const t=feedTarget;t.dispose();t.isXRRenderTarget=t.texture.isVideoTexture=direct;t.texture.internalFormat=direct?'RGBA8':null;t.texture.update=()=>{};}
  for(const display of vehicle.cabDisplays)display.material.needsUpdate=true;
 }
-let feedTurn=0,cockpitWheel=0,cabGlassKey='',cabSpeedKey='';const UP_Y=new T.Vector3(0,1,0),feedQ=new T.Quaternion(),_feedDir=new T.Vector3(),_feedLeft=new T.Vector3(),_feedPos=new T.Vector3(),_feedAt=new T.Vector3();
+let cockpitWheel=0,cabGlassKey='';const UP_Y=new T.Vector3(0,1,0),feedQ=new T.Quaternion(),_feedDir=new T.Vector3(),_feedLeft=new T.Vector3(),_feedPos=new T.Vector3(),_feedAt=new T.Vector3();
 const feedDue=cabSchedule(LITE?6:mobile?9:30);feedCamera.layers.set(MIRROR);if(LITE)feedCamera.far=55;
 const cockpitLive=()=>state.screen==='driving'&&state.cam===1&&state.avatar==='drive'&&state.mode!=='free'&&state.mode!=='control';
 function renderFeed(){
  matchFeeds(!atmosphere.cinematic);
- const g=vehicle.sections[0],p=g.position,dir=_feedDir.set(0,0,vehicle.flipped?1:-1).applyQuaternion(g.quaternion),left=_feedLeft.set(-1,0,0).applyQuaternion(g.quaternion),i=feedTurn++%3,pos=_feedPos,at=_feedAt;
- if(i<2){const side=i===0?1:-1;// A-pillar cameras look back along the flank
-  pos.copy(p).addScaledVector(left,side*1.5).addScaledVector(dir,3);pos.y+=2.8;at.copy(pos).addScaledVector(dir,-30).addScaledVector(left,side*5);at.y-=1.2;feedCamera.fov=70;}
- else{// platform side, the same shot as the platform camera
+ const g=vehicle.sections[0],p=g.position,dir=_feedDir.set(0,0,vehicle.flipped?1:-1).applyQuaternion(g.quaternion),left=_feedLeft.set(-1,0,0).applyQuaternion(g.quaternion),pos=_feedPos,at=_feedAt;
+ {// platform side, the same shot as the platform camera
   const side=state.doorSide;pos.copy(p).addScaledVector(left,side*5.3).addScaledVector(dir,2);pos.y+=2.1;at.copy(p).addScaledVector(left,side*1.335);at.y+=1.55;feedCamera.fov=60;}
  feedCamera.position.copy(pos);feedCamera.lookAt(at);feedCamera.updateProjectionMatrix();
  const auto=renderer.shadowMap.autoUpdate,need=renderer.shadowMap.needsUpdate;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
  // A visible display sampling its own render target produces a WebGL feedback loop.
- const previous=renderer.getRenderTarget(),target=feedTargets[i];
+ const previous=renderer.getRenderTarget(),target=feedTarget;
  const screens=vehicle.cabDisplays.filter(n=>n.visible&&n.material.map===target.texture);
  for(const screen of screens)screen.visible=false;
  setSplatsVisibleForFeed(true);kitCity?.userData.details(false);// chosen for the view ahead: hundreds of pieces, none of them in the mirror
@@ -1431,8 +1417,53 @@ function renderFeed(){
 }
 // The steering wheel follows the real front-axle angle (key steering and lane guidance alike), every frame.
 function updateWheel(){cockpitWheel+=((state.wheelAngle||0)-cockpitWheel)*.25;for(const {node,base} of vehicle.steering)node.quaternion.copy(base).multiply(feedQ.setFromAxisAngle(UP_Y,-cockpitWheel*4.5));}
-function updateCockpit(){if(!vehicle)return;const inside=state.screen==='driving'&&state.cam===1&&state.mode!=='free',glassKey=inside?'in':scene.userData.nightLights?'night':'day',glassOp=inside?.035:.40;if(glassKey!==cabGlassKey||vehicle.glazing[0]?.material.opacity!==glassOp){cabGlassKey=glassKey;for(const glass of vehicle.glazing)glass.material.opacity=glassOp;}{const hmiKey=[state.door>.1,state.park,Math.round(state.battery),state.guide,state.doorSide].join();if(hmiKey!==cabHmiKey){cabHmiKey=hmiKey;drawCabScreen('hmi');}}for(const display of vehicle.cabDisplays){const kind=display.name.match(/cab_display_(speed|hmi|cctv|mirror_[lr])/)?.[1]||'speed',map=kind==='speed'?cabTexture:FEED_MAP[kind]||cabScreen(kind);if(display.material.map!==map&&FEED_MAP[kind])display.material=new T.MeshBasicMaterial({map,toneMapped:false});// its picture is finished: no second light or tone on it
-  else if(display.material.map!==map){display.material.map=map;display.material.color.set(0xffffff);display.material.emissive.set(0xffffff);display.material.emissiveMap=map;display.material.emissiveIntensity=.65;display.material.needsUpdate=true;}}const speedKey=[Math.round(Math.abs(state.v)*3.6),state.door>.1,Math.round(state.battery),state.park].join();if(!cabSpeedKey||(inside&&speedKey!==cabSpeedKey)){cabSpeedKey=speedKey;const x=cabDisplay.getContext('2d');x.fillStyle='#0e2028';x.fillRect(0,0,512,320);x.strokeStyle='#6bb9c6';x.lineWidth=8;x.beginPath();x.arc(160,166,114,Math.PI*.75,Math.PI*2.25);x.stroke();x.fillStyle='#d7f3e7';x.font='84px sans-serif';x.textAlign='center';x.fillText(Math.round(Math.abs(state.v)*3.6),160,192);x.font='26px sans-serif';x.fillText('km/h',160,240);x.textAlign='left';x.fillText('SGMTS',314,64);x.fillText(state.door>.1?'DOORS OPEN':'DOORS LOCK',296,130);x.fillText('BAT '+state.battery.toFixed(0)+'%',296,188);x.fillText(state.park?'BRAKE ON':'READY',296,244);cabTexture.needsUpdate=true;}for(const wheel of vehicle.steering){wheel.node.quaternion.copy(wheel.base);wheel.node.rotateZ(-state.steer*.5);}}
+// What the desk shows: speed, battery, range, load, temperatures, the next stop, the doors, and the tram on its road drawn from behind.
+const cabWeather=createCabWeather(),_cabAt=new T.Vector3(),_cabTo=new T.Vector3();let cabExtras=null,cabPicture=null,cabPictureTurn=0,cabDrawn=0;
+function cabView(){
+ const front=vehicle.sections[0],turn=vehicle.flipped?-1:1,dir=travelDirection(),local=(x,y,z)=>{front.worldToLocal(_cabAt.set(x,y,z));return [_cabAt.x*turn,_cabAt.y,_cabAt.z*turn];};
+ const yawOf=g=>{const a=local(g.position.x,g.position.y,g.position.z).slice(),f=g.getWorldDirection(_cabTo),b=local(g.position.x+f.x,g.position.y+f.y,g.position.z+f.z);return Math.atan2(b[0]-a[0],b[2]-a[2]);};
+ const at=(g,more)=>{const [x,y,z]=local(g.position.x,g.position.y,g.position.z);return {x,y,z,yaw:yawOf(g),...more};},near=g=>g?.visible&&g.position.distanceToSquared(front.position)<6400;
+ const others=[];for(const t of traffic)if(near(t.group))others.push(at(t.group,{l:t.length||4.5,w:t.width||1.9,h:t.height||1.5}));
+ for(const t of ai)if(t.active)for(const g of t.sections)if(near(g))others.push(at(g,{l:9.6,w:2.64,h:3.3,tram:true}));
+ for(const c of crossers)if(near(c.group)){const [x,y,z]=local(c.group.position.x,c.group.position.y,c.group.position.z);others.push({x,y,z,person:true});}
+ const shown=others.filter(o=>o.z>-75&&o.z<24&&Math.abs(o.x)<26);
+ let road=null;if(!state.depotRoute&&state.tinYingDistance===null&&state.mode!=='turnback'){
+  const left=[],right=[],middle=[],lanes=[[],[]],path=[],step=4,from=Math.ceil(state.s*dir/step)*step;
+  for(let k=-24;k<=76;k+=step){const s=clamp((from+k)*dir,0,LENGTH),r=sample(s),sec=roadSection(s),lane=dir===1?laneOffset(s):returnOffset(s),y=vehicle.sections[0].position.y+(r.y-sample(state.s).y),on=l=>local(r.x+r.lx*l,y+.02,r.z+r.lz*l);
+   left.push(on(sec.left*dir));right.push(on(sec.right*dir));middle.push(on(0));const q=Math.min(3.8,sec.right-.4);lanes[0].push(on(-q));lanes[1].push(on(q));if(k>=-2&&k<=Math.max(10,Math.abs(state.v)*4.5))path.push(on(lane));}
+  const phase=Math.round(from/step)&1;road={left,right,path:path.length>1?path:null,lines:[{pts:middle},{pts:lanes[0],dash:true,phase},{pts:lanes[1],dash:true,phase}]};}
+ const sig=dir===1&&road?nextSignal():null,aspectNow=sig&&sig.s-state.s<140?signalAt(sig):null;
+ return {night:dark(state.condition),road,others:shown,tram:vehicle.sections.map(g=>at(g)),braking:(state.accel||0)<-.25,signal:{go:'#5fdc95',amber:'#ffc247',stop:'#ff6b5e'}[aspectNow]};
+}
+function cabData(moving){
+ const dir=travelDirection(),st=STOPS[state.index],here=!!st&&['boarding','departure'].includes(state.phase),loop=state.mode==='turnback',line=!loop&&!state.depotRoute&&state.tinYingDistance===null&&state.mode!=='explore',d=st&&line?Math.max(0,(stopTarget(st,dir)-state.s)*dir):null,due=line?state.nextDue:null;
+ const open=state.door>.1,kmh=Math.round(Math.abs(state.v)*3.6);
+ return {say,kmh,limit:loop?15:40,set:state.cruise||state.dial?state.speedSetting:0,power:Math.round((state.power||0)/300*12)/12,
+  state:open?[say('DOORS OPEN','車門開啟'),'#ffc247']:state.park?[say('BRAKE ON','已煞車'),'#ffc247']:state.cruise?[say('CRUISE','自動巡航'),'#5fdc95']:[say('READY','可行駛'),'#5fdc95'],
+  battery:Math.round(state.battery),range:Math.round(state.battery*.9),inside:24,outside:WEATHER[state.condition]?.temp??29,pax:state.pax,open,side:state.doorSide,
+  station:st&&line?say(st.name,st.zh):loop?say('Turning loop','掉頭環路'):state.depotRoute?say('Depot','車廠'):say('End of line','終點'),here:here&&line,
+  distance:here&&line?say('Boarding','上落客'):d===null?'—':d>=1000?(d/1000).toFixed(1)+' km':(d<100?Math.round(d/5)*5:Math.round(d/10)*10)+' m',late:due?due.left<-5?say('Running late','稍有延誤'):say('On time','準時'):'',view:moving?cabView():null};
+}
+function updateCockpit(now=performance.now()){
+ if(!vehicle)return;const inside=cockpitLive(),key=inside?'in':scene.userData.nightLights?'night':'day',opacity=inside?.035:.40;if(key!==cabGlassKey||vehicle.glazing[0]?.material.opacity!==opacity){cabGlassKey=key;for(const g of vehicle.glazing)g.material.opacity=opacity;}
+ setCabLight(state.condition,dark(state.condition));const mine=vehicle.sections[0].userData.cab;
+ for(const c of vehicle.cabs){const live=inside&&c===mine;c.fit.visible=live||!LITE;for(const m of c.plates)m.visible=live||!LITE;c.feed.visible=live&&atPlatform();c.rain.visible=c.rain.visible&&live;if(c.feed.material.map!==feedTarget.texture){c.feed.material.map=feedTarget.texture;c.feed.material.needsUpdate=true;}}
+ if(LITE){cabExtras??=vehicle.sections.flatMap(g=>{const l=[];g.traverse(o=>{if(/^(steering_wheel_rim|Next stop display)$/.test(o.name))l.push(o);});return l;});const show=inside||noCab()||state.avatar!=='drive';for(const o of cabExtras)o.layers.mask=show?1:UNSEEN;}// too small to read from the street
+ if(!inside&&cabDrawn&&(LITE||now-cabDrawn<1000))return;// seen from the street they may be a second old
+ const moving=now-cabDrawn>(inside?LITE?95:62:900);if(moving)cabDrawn=now;vehicle.cabScreens.update(cabData(moving),moving);
+}
+const atPlatform=()=>['boarding','departure'].includes(state.phase)&&Math.abs(state.v)<.3||state.door>.01;
+// Rain on the windscreen and its wiper, each picture. The drops look into a copy of the last picture.
+function updateCabWeather(dt){
+ const cab=vehicle.sections[0].userData.cab,inside=cockpitLive();
+ if(cabWeather.update(dt,{cab,inside,falling:rainEffect.visible,raining:raining(state.condition)&&!state.depotRoute,camera,haze:cabHaze.copy(scene.fog.color).convertLinearToSRGB(),night:dark(state.condition),linear:atmosphere.cinematic,speed:Math.abs(state.v)})&&cabPicture)cab.rain.material.uniforms.uScene.value=cabPicture;
+}
+const cabHaze=new T.Color();
+function keepPicture(){
+ if(!vehicle?.sections[0].userData.cab.rain.visible||cabPictureTurn++%(LITE?3:1))return;const {width,height}=renderer.domElement;
+ if(cabPicture?.image.width!==width||cabPicture.image.height!==height){cabPicture?.dispose();cabPicture=new T.FramebufferTexture(width,height);cabPicture.magFilter=cabPicture.minFilter=T.LinearFilter;}
+ renderer.setRenderTarget(null);renderer.copyFramebufferToTexture(cabPicture);
+}
 const camPos=new T.Vector3(),look=new T.Vector3();let firstCamera=true;
 const orbit={yaw:0,pitch:0,zoom:1};let drag=null,carMouseLook=false;
 function resetOrbit(){orbit.yaw=state.avatar==='foot'?player.heading:0;orbit.pitch=0;orbit.zoom=1;player.walkInput=null;}
@@ -2243,13 +2274,13 @@ async function boot(){try{let loaded=0;
  let waiting=state.screen;state.screen='menu';if(LITE)halvePictures(scene);
  const shaders=atmosphere.precompile(()=>draw(performance.now()));state.screen=waiting;await shaders;if(corridorWorld&&!mobile&&!atmosphere.cinematic)atmosphere.warmCorners();startupStage('compile shaders');if(corridorWorld)markStreet(scene);const lighter=startupParams.has('bake')?await recordShapes(scene):null,outlines=baked('lite shapes',()=>lighter);
  // The full version gets the same savings where they do not show: gentler limits, and the tram and stations as they were made.
- lighterShapes(scene,outlines,LITE?undefined:/^section_|^kit_|platform|station|^A\d/i);copies=nearCopies(scene,LITE?undefined:fullReach);mirrorView(scene,vehicle.sections,!LITE);tallShadows(scene,LITE?2.4:1);farDetail=detailCull(scene,true,sight,LITE?liteReach:mobile?undefined:fullReach);
+ lighterShapes(scene,outlines,LITE?undefined:/^section_|^kit_|platform|station|^A\d/i);copies=nearCopies(scene,LITE?undefined:fullReach);mirrorView(scene,vehicle.sections,!LITE);tallShadows(scene,LITE?2.4:1);farDetail=detailCull(scene,true,sight,LITE?liteReach:mobile?undefined:fullReach,LITE?things=>{joinedPlain=joinPlain(things,copies,liteReach);blockGlow(dark(state.condition),new Set(stations.slice(0,BASE_STOPS.length).map(s=>s.root)));}:null);
  waiting=state.screen;state.screen='menu';
  frame(performance.now());
  state.screen=waiting;
  startupStage('render the menu');
  if(startupParams.has('bake'))window.__bake=takeRecording();
- restHidden(scene);
+ restHidden(scene);if(LITE)shortWalk(renderer,scene);
  ready=true;
  finishWorld();
  if(waiting==='menu')loadingScreen.finish();
@@ -2365,17 +2396,17 @@ function draw(now){
   rainEffect.position.copy(camera.position);
   rainEffect.userData.time.value=elapsed;
  }
- atmosphere.update(dt,elapsed,renderedGround(look.x,look.z),rainEffect.visible&&cockpitLive());
+ atmosphere.update(dt,elapsed,renderedGround(look.x,look.z));updateCabWeather(dt);
  {vehicle.sections.forEach(g=>g.visible=!noCab());updateWheel();if(sun.castShadow&&sun.shadow.intensity){shadowTick++;// In step with what moves: a tram that has left its own shadow a picture behind crosses it, and its sunlit side blinks.
   const interval=Math.abs(state.v)>.02||sunMovedSinceShadow||ai.some(a=>a.active&&a.v>.02&&Math.abs(a.s-subjectS)<110)?1:4;if(shadowForce||shadowTick%interval===0){renderer.shadowMap.needsUpdate=true;shadowForce=false;sunMovedSinceShadow=false;}else renderer.shadowMap.needsUpdate=false;}else renderer.shadowMap.needsUpdate=false;
   corridorWeather?.track(vehicle.sections);
   if(corridorWorld)updateWet({renderer,scene,camera,s:subjectS,time:elapsed,lamps:environment.lampPositions,signals:environment.signals,sections:vehicle.sections,direct:!atmosphere.cinematic});
-  const refreshFeed=feedDue(now,cockpitLive(),state.park&&Math.abs(state.v)<.01&&!state.doorTarget&&state.door===0);
+  const refreshFeed=feedDue(now,cockpitLive()&&atPlatform(),state.park&&Math.abs(state.v)<.01&&!state.doorTarget&&state.door===0);
   const gloss=reflectRoad&&atmosphere.cinematic&&governor.shed<2?
    (raining(state.condition)?1:dark(state.condition)?.6:0):0;
   if(!gloss)reflectRoad?.(track,elapsed,0);
   // A single main view can use Three's ordinary render path unchanged.
-  if(!refreshFeed&&!gloss){atmosphere.render();return;}
+  if(!refreshFeed&&!gloss){atmosphere.render();keepPicture();return;}
   renderViews(scene,()=>{
    if(refreshFeed)renderFeed();
    if(gloss){
@@ -2383,13 +2414,13 @@ function draw(now){
     const surface=car?{x:car.x,y:car.y,z:car.z,tx:-Math.sin(car.yaw),tz:-Math.cos(car.yaw),grade:Math.tan(car.ride.p)}:track;
     reflectRoad(surface,elapsed,gloss);
    }
-   atmosphere.render();
+   atmosphere.render();keepPicture();
   });
  }
 }
 addEventListener('resize',()=>{governor.suspend(1);renderer.setSize(innerWidth,innerHeight);atmosphere.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
 setUiTheme(document.body.dataset.uiTheme);
-window.__sgmts={THREE:T,lite:LITE,pace,get governor(){return governor;},get sight(){return sight;},view:VIEW,wet:WET,effects:setEffects,lanes:{lane:laneOffset,back:returnOffset},get leafTrees(){return leafTrees;},get lawn(){return lawn;},get riders(){return riders;},get parkingLotLife(){return parkingLotLife;},get cityTraffic(){return cityTraffic;},playerCar,get cityPeople(){return cityPeople;},get cityCats(){return cityCats;},dogs,cats,updateRiders,bubbles,solid,crowdPeople,player,fitOneLine,state,atmosphere,STOPS,LENGTH,END_STOP,sample,LOOP,renderer,scene,camera,errors,reset,action,stopTarget,dockError,get ready(){return ready;},get vehicle(){return vehicle;},get manifest(){return manifest;},get signals(){return signalObjects;},get environment(){return environment;},get railway(){return railway;},railwaySoundStatus:audio.railwaySoundStatus,get traffic(){return traffic;},get ai(){return ai;},get crossers(){return crossers;},get cyclists(){return cyclists;},actors,update,terminalStep,terminalLength,weather,lightScene,nextDispatch,get depotVehicles(){return depotVehicles;},get walkers(){return walkerObjects;},get sitters(){return sitters;},get joggers(){return joggers;},get plazaPeople(){return plazaPeople;},seats,toggleSit,player,bikes,toggleAvatar,talk,updateAvatar,orbit,keys,aim,get stations(){return stations;},CAMERAS,signalAt,JUNCTIONS,setCamera:n=>{state.cam=n;resetOrbit();firstCamera=true;shadowForce=true;},pose:()=>poseTram(vehicle,state.s,state.lat),musicStatus:audio.musicStatus,announcementStatus:audio.announcementStatus,announce:audio.announce,proof:false,simulationRate:1,get ff(){return ffRate;},ffBlock,hudOverlaps,coach:()=>{const st=STOPS[state.index];return coach(st,st?(stopTarget(st)-state.s)*travelDirection():0,state.mode==='turnback',state.mode==='explore');},makeSchedule,clockText,NOSE,laneOffset,roadSection,get plots(){return cityPlotsDrawn;}};
+window.__sgmts={THREE:T,lite:LITE,pace,get governor(){return governor;},get sight(){return sight;},get joinedPlain(){return joinedPlain;},view:VIEW,wet:WET,effects:setEffects,lanes:{lane:laneOffset,back:returnOffset},get leafTrees(){return leafTrees;},get lawn(){return lawn;},get riders(){return riders;},get parkingLotLife(){return parkingLotLife;},get cityTraffic(){return cityTraffic;},playerCar,get cityPeople(){return cityPeople;},get cityCats(){return cityCats;},dogs,cats,updateRiders,bubbles,solid,crowdPeople,player,fitOneLine,state,atmosphere,STOPS,LENGTH,END_STOP,sample,LOOP,renderer,scene,camera,errors,reset,action,stopTarget,dockError,get ready(){return ready;},get vehicle(){return vehicle;},get manifest(){return manifest;},get signals(){return signalObjects;},get environment(){return environment;},get railway(){return railway;},railwaySoundStatus:audio.railwaySoundStatus,get traffic(){return traffic;},get ai(){return ai;},get crossers(){return crossers;},get cyclists(){return cyclists;},actors,update,terminalStep,terminalLength,weather,lightScene,nextDispatch,get depotVehicles(){return depotVehicles;},get walkers(){return walkerObjects;},get sitters(){return sitters;},get joggers(){return joggers;},get plazaPeople(){return plazaPeople;},seats,toggleSit,player,bikes,toggleAvatar,talk,updateAvatar,orbit,keys,aim,get stations(){return stations;},CAMERAS,signalAt,JUNCTIONS,setCamera:n=>{state.cam=n;resetOrbit();firstCamera=true;shadowForce=true;},pose:()=>poseTram(vehicle,state.s,state.lat),musicStatus:audio.musicStatus,announcementStatus:audio.announcementStatus,announce:audio.announce,proof:false,simulationRate:1,get ff(){return ffRate;},ffBlock,hudOverlaps,coach:()=>{const st=STOPS[state.index];return coach(st,st?(stopTarget(st)-state.s)*travelDirection():0,state.mode==='turnback',state.mode==='explore');},makeSchedule,clockText,NOSE,laneOffset,roadSection,get plots(){return cityPlotsDrawn;}};
 show('menu');$('#load').classList.add('hidden');
 boot();
 

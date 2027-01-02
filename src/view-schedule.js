@@ -95,7 +95,8 @@ export function cutUp(mesh,cell=240){
 // `small`: phones also drop small things early and have big ones cut up. Everywhere, low buildings and flat land go only at `limit`, where the haze
 // has already taken them, whatever the load: a row of houses that turns up at 600 m is seen turning up. Towers and hills never go.
 // `sight` (unseen.js): what stands wholly behind something else from this stretch of line is not drawn either.
-export function detailCull(scene,small=true,sight=null,reachOf=detailReach){
+// `join` may replace many of the things with fewer (join.js).
+export function detailCull(scene,small=true,sight=null,reachOf=detailReach,join=null){
  const things=[],box=new T.Box3(),size=new T.Vector3(),fixed=[],stays=new Set();
  scene.traverse(mesh=>{if(mesh.isMesh&&!mesh.isSkinnedMesh&&!mesh.matrixAutoUpdate&&mesh.frustumCulled&&!mesh.children.length)fixed.push(mesh);});
  const lasting=m=>m.userData.cityTerrain||/terrain|building|house|lowrise|midrise|tower|podium/i.test(m.name+' '+(m.userData.category??''));
@@ -107,7 +108,7 @@ export function detailCull(scene,small=true,sight=null,reachOf=detailReach){
   const sphere=box.getBoundingSphere(new T.Sphere()),reach=!small||stays.has(mesh)||lasting(mesh)?Infinity:reachOf(size.y,sphere.radius);
   if(size.y<=40||sight)things.push({mesh,sphere,reach,tall:size.y>40,mask:mesh.layers.mask,box:box.clone(),off:false});
  }
- sight?.adopt(things);
+ sight?.adopt(things);join?.(things);
  let turn=0;
  return (eye,scale=1,limit=1900)=>{// a tenth of them each frame
   const all=sight?.update(eye);sight?.move(eye,all,limit);

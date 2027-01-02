@@ -125,7 +125,7 @@ export function clearView(focus,camera,ignore,dt,ahead=null){
  const offset=camera.clone().sub(focus),len=offset.length();if(len<.01)return camera;
  const dir=offset.divideScalar(len),free=from=>{const hit=castSolid(from,dir,len+.35,ignore);return hit?Math.max(.5,hit.distance-.35):len;};
  // One look every second frame, in turns; the spring hides the wait.
- const both=!ahead||!Number.isFinite(reach)||dt>.03;looked=(looked+1)%4;if(both||looked===0)here=free(focus);if(ahead&&(both||looked===2))later=free(focus.clone().add(ahead));
+ const both=!ahead||!Number.isFinite(reach)||dt>.07;looked=dt>.02?looked&2?0:2:(looked+1)%4;/* a slow phone takes turns as well, or it would be slower still */if(both||looked===0)here=free(focus);if(ahead&&(both||looked===2))later=free(focus.clone().add(ahead));
  const allowed=Math.min(len,here),goal=ahead?Math.min(allowed,later):allowed;
  if(!Number.isFinite(reach)){reach=goal;pull=0;}
  // A spring without overshoot: starts and stops gently.

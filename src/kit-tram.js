@@ -6,6 +6,8 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {display} from './tram-interior.js';
+import {cabPaint,createCab,createCabScreens,splitCab} from './cab.js';
+import {LITE} from './lite.js';
 
 export const HITCH={section_front:5.13,section_mid:5.04,section_rear:5.13},SPACING=10.17;
 const K=10.17,HINGE=5.04,WHEEL=.499,NEAR=52,RAD=Math.PI/180,NAMES=['section_mid','section_front','section_rear'];
@@ -15,7 +17,7 @@ const toSection=[0,K,-K].map(dz=>new T.Matrix4().set(-1,0,0,0, 0,0,1,0, 0,1,0,dz
 
 const HEAD='attribute vec3 aCol;attribute vec4 aLook;varying vec3 vCol;varying vec4 vLook;varying vec3 vRest,vRestN;\n';
 // Paint, dust and trim come from the bake's vertex data; aLook = metalness, roughness, dust, glow code.
-function paint(name,tail,nose=0){
+function paint(name,tail,nose=0,cab=false){
  const m=new T.MeshStandardMaterial({side:T.DoubleSide,envMapIntensity:.85});m.name=name;m.userData.kit=true;
  m.onBeforeCompile=s=>{
   T.Material.prototype.onBeforeCompile.call(m,s);s.uniforms.uTramNight=tramNight;s.uniforms.uNose={value:nose};
@@ -40,8 +42,9 @@ function paint(name,tail,nose=0){
     if(kitGlow==1)totalEmissiveRadiance+=vec3(1.,.97,.90)*mix(.55,1.5,uTramNight);
     else if(kitGlow==2)totalEmissiveRadiance+=${tail?'vec3(.95,.012,.008)*mix(.35,1.6,uTramNight)':'vec3(3.4,3.3,3.0)*mix(.30,2.2,uTramNight)'};
     else if(kitGlow==3){float u=abs(vNormal.y)>.9?vRest.x:vRest.z,h=vRest.y-2.462,t=fract(u/.118)-.5;totalEmissiveRadiance+=vec3(1.7,.72,.13)*(smoothstep(.0045,.0025,abs(h))*.55+smoothstep(.0145,.012,length(vec2(t*.118,h))))*step(abs(h),.03);}`);
+  if(cab)cabPaint(s);
  };
- m.customProgramCacheKey=()=>'kit-tram-'+(tail?'tail':'lead');
+ m.customProgramCacheKey=()=>'kit-tram-'+(tail?'tail':'lead')+(cab?'-cab':'');
  return m;
 }
 // From far off the windows are dark panels that light up at night.
@@ -54,7 +57,7 @@ function distant(name,tail){
 const mats={};
 function materials(){
  if(mats.lead)return mats;
- Object.assign(mats,{plain:paint('kit_body',false),lead:paint('kit_body_lead',false,1),tail:paint('kit_body_tail',true,1),farLead:distant('kit_far',false),farTail:distant('kit_far_tail',true),
+ Object.assign(mats,{plain:paint('kit_body',false),lead:paint('kit_body_lead',false,1),tail:paint('kit_body_tail',true,1),cabLead:paint('kit_cab_lead',false,1,true),cabTail:paint('kit_cab_tail',true,1,true),farLead:distant('kit_far',false),farTail:distant('kit_far_tail',true),
   glass:new T.MeshPhysicalMaterial({color:0x10171a,roughness:.05,metalness:0,transparent:true,opacity:.40,depthWrite:false,side:T.FrontSide,envMapIntensity:1.5}),
   cast:new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}),dark:new T.MeshStandardMaterial({color:0x1b1d1f,roughness:.8})});
  mats.glass.name='kit_glass';for(const m of [mats.glass,mats.cast,mats.dark])m.userData.kit=true;
@@ -113,6 +116,7 @@ export function prepare(j,bin){
   if(!leaves.has(key))leaves.set(key,{car:b.car,chain,left:/_left\./.test(names.at(-1)),paint:[],glass:[]});
   leaves.get(key)[p.glass?'glass':'paint'].push(read(p).applyMatrix4(metres(b.m)));
  }
+ geos.nose=splitCab(geos.body[1]);
  geos.leaves=[...leaves.values()].map(l=>({...l,paint:l.paint.length?mergeGeometries(l.paint):null,glass:l.glass.length?mergeGeometries(l.glass):null}));
  const flip=new T.Matrix4().set(-1,0,0,0, 0,0,1,0, 0,1,0,0, 0,0,0,1);
  geos.wheels=wheels.map(w=>({car:w.car,at:w.o.clone().applyMatrix4(toSection[w.car]),geo:mergeGeometries(w.list).applyMatrix4(flip)}));
@@ -146,9 +150,6 @@ function doorMatrix(J,leaf,k){
  return m;
 }
 
-// Screens laid over the CAD's blank panels: [name, width, height, centre, normal, share of the picture's width used].
-const SCREENS=[['cab_display_hmi',.27,.196,[.357,-14.910,1.181],[-.31,.86,.40],1],['cab_display_speed',.322,.196,[0,-14.971,1.184],[0,.91,.41],1],['cab_display_cctv',.27,.196,[-.357,-14.910,1.181],[.31,.86,.40],1],
- ['cab_display_mirror_l',.21,.225,[.938,-15.075,1.637],[-.62,.78,0],.58],['cab_display_mirror_r',.21,.225,[-.938,-15.075,1.637],[.62,.78,0],.58]];
 function panel(w,h,at,normal,share=1,gltf=true){
  const g=new T.PlaneGeometry(w,h),uv=g.attributes.uv,N=new T.Vector3(...normal).normalize(),R=new T.Vector3().crossVectors(new T.Vector3(0,0,1),N).normalize(),U=new T.Vector3().crossVectors(N,R);
  for(let i=0;i<uv.count;i++)uv.setXY(i,.5+(uv.getX(i)-.5)*share,gltf?1-uv.getY(i):uv.getY(i));
@@ -157,28 +158,31 @@ function panel(w,h,at,normal,share=1,gltf=true){
 
 export function createKitTram(isAI,destination){
  const {geos,joints}=kit,M=materials(),glass=isAI?M.glass:M.glass.clone();if(!isAI){glass.name='kit_glass';glass.userData.kit=true;}
- const sections=[],doors=[],cabDisplays=[],steering=[],destSigns=[],glazing=[],near=[],far=[],leaves=[],wheels=[],shut=[],open=[],ends={},bends=[];
+ const sections=[],doors=[],cabDisplays=[],steering=[],destSigns=[],glazing=[],near=[],far=[],leaves=[],wheels=[],cabs=[],shut=[],open=[],ends={},bends=[];
  const add=(g,geo,mat,name,to,cast=false)=>{const m=new T.Mesh(geo,mat);m.name=name;m.castShadow=cast;m.receiveShadow=true;if(mat===glass){m.renderOrder=5;glazing.push(m);}g.add(m);to?.push(m);return m;};
+ const cabScreens=isAI?null:createCabScreens(LITE?.75:1),spin=new T.Object3D();spin.rotation.order='YXZ';
  for(const car of [1,0,2]){
   const g=new T.Group();g.name=NAMES[car];g.userData.hitch=HITCH[g.name];g.userData.vehicleMaterial=true;sections.push(g);
   // The rear car is the front one turned half round.
   const host=car===2?new T.Group():g;if(car===2){host.rotation.y=Math.PI;host.updateMatrix();host.name='section_rear_body';g.add(host);}
   const c=car===2?1:car,lead=car===2?M.tail:car?M.lead:M.plain,farLead=car===2?M.farTail:M.farLead;
-  const body=add(host,geos.body[c],lead,g.name+'_body',near),distantBody=add(host,geos.far[c],farLead,g.name+'_far',far,true);
+  const body=add(host,car&&!isAI?geos.nose.rest:geos.body[c],lead,g.name+'_body',near),nose=car&&!isAI?add(host,geos.nose.cab,car===2?M.cabTail:M.cabLead,g.name+'_nose',near):null,distantBody=add(host,geos.far[c],farLead,g.name+'_far',far,true);
   add(host,geos.glass[c],glass,g.name+'_glazing',near);
   add(host,geos.far[c],M.cast,g.name+'_shadow',near,true);
   add(g,geos.discs[car],M.dark,g.name+'_discs',far);
-  if(car)ends[g.name]={body,distantBody};
+  if(car)ends[g.name]={body,distantBody,nose};
   shut.push(add(g,geos.shut[car].paint,M.plain,g.name+'_shut',near),add(g,geos.shut[car].glass,glass,g.name+'_shut_glass',near));
   for(const l of geos.leaves.filter(l=>l.car===car)){const n=new T.Group();n.matrixAutoUpdate=false;n.visible=false;if(l.paint)add(n,l.paint,M.plain,'leaf');if(l.glass)add(n,l.glass,glass,'leaf glass');g.add(n);open.push(n);leaves.push({node:n,leaf:l,car,side:(l.left?-1:1)*(car===2?-1:1),k:-1});}
   // Doorways, where people step in: on the game's left (-X) and right.
   for(const z of car===0?[0]:car===1?[1.09,-1.95]:[-1.09,1.95])for(const side of [1,-1]){const node=new T.Group();node.name=`${g.name}_doorway_${side>0?'left':'right'}`;node.position.set(-side*1.3,.33,z);g.add(node);doors.push({node,base:node.position.clone(),side,si:sections.length-1,leaves:[]});}
-  for(const w of geos.wheels.filter(w=>w.car===car)){const m=add(g,w.geo,M.plain,'kit_wheel',near);m.position.copy(w.at);m.rotation.order='YXZ';wheels.push({mesh:m,car,along:-w.at.z-(car===1?.17:car===2?-.17:0)});}
+  // Four wheels to a car, drawn as one: the same wheel, half round on the other side.
+  {const own=geos.wheels.filter(w=>w.car===car),m=new T.InstancedMesh(own[0].geo,M.plain,own.length);m.name='kit_wheel';m.receiveShadow=true;m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.boundingSphere=new T.Sphere(new T.Vector3(0,.5,0),6);g.add(m);near.push(m);
+   own.forEach((w,i)=>wheels.push({mesh:m,i,at:w.at,half:Math.sign(w.at.x)!==Math.sign(own[0].at.x),car,along:-w.at.z-(car===1?.17:car===2?-.17:0)}));}
   if(car){
    const sign=new T.Mesh(panel(.92,.23,[0,-15.075,2.335],[0,-.85,.53],1,false),destination);sign.name='Route_destination';host.add(sign);destSigns.push(sign);
    if(!isAI){
     const eye=new T.Object3D();eye.name='driver_eye';eye.position.set(0,1.74,-13.98+K);host.add(eye);g.userData.driverEye=eye;
-    for(const [name,w,h,at,normal,share] of SCREENS){const m=new T.Mesh(panel(w,h,at,normal,share).applyMatrix4(toSection[1]),new T.MeshStandardMaterial({color:0x0b1a22,roughness:.4}));m.name=name;m.material.userData.kit=true;host.add(m);cabDisplays.push(m);near.push(m);}
+    const cab=createCab(geos.glass[1],nose.material,cabScreens,LITE);host.add(cab.root);cabs.push(cab);cabDisplays.push(cab.feed);g.userData.cab=cab;near.push(cab.root);
     for(const n of [sign])n.geometry.applyMatrix4(toSection[1]);
    }else sign.geometry.applyMatrix4(toSection[1]);
    const column=new T.Group();geos.steeringAt.decompose(column.position,column.quaternion,column.scale);add(column,geos.steering,M.plain,'steering_wheel_rim',near);host.add(column);if(!isAI)steering.push({node:column,base:column.quaternion.clone()});
@@ -189,13 +193,13 @@ export function createKitTram(isAI,destination){
  for(const g of sections)for(const [y,n] of g.name==='section_mid'?[[-3.87,1],[3.87,-1]]:[[-6.21,-1]]){const m=new T.Mesh(panel(.96,.19,[0,y,2.445],[0,n,0],1,false).applyMatrix4(toSection[g.name==='section_mid'?0:1]),screens.next.material);m.name='Next stop display';(g.children.find(c=>c.name==='section_rear_body')??g).add(m);near.push(m);}
  const by=Object.fromEntries(sections.map(g=>[g.name,g])),last=new T.Vector3(),fwd=new T.Vector3(),turn=(a,b)=>Math.atan2(Math.sin(a.rotation.y-b.rotation.y),Math.cos(a.rotation.y-b.rotation.y));
  let roll=0,anyOpen=false,isNear=true,placed=false;for(const m of far)m.visible=false;
- const tram={kit:true,sections,doors,closedDoors:[],doorNodes:[],_doorsOpen:false,wheels:[],lights:[],cabDisplays,steering,glazing,wipers:[],destSigns,screens,interiors:[],yaws:[0,0,0],isAI,s:1000,lat:-1.9,v:7,door:0,
+ const tram={kit:true,sections,doors,closedDoors:[],doorNodes:[],_doorsOpen:false,wheels:[],lights:[],cabDisplays,cabs,cabScreens,steering,glazing,wipers:[],destSigns,screens,interiors:[],yaws:[0,0,0],isAI,s:1000,lat:-1.9,v:7,door:0,
   // After the sections are placed: fold the gangways, turn each axle to the bend and roll the wheels.
   updateBellows(){
    const front=turn(by.section_front,by.section_mid),rear=turn(by.section_rear,by.section_mid);bends[0].value.x=front;bends[1].value.x=rear;
    const mid=by.section_mid;fwd.set(0,0,-1).applyQuaternion(mid.quaternion);if(placed){const d=mid.position.clone().sub(last).dot(fwd);if(Math.abs(d)<5)roll+=d/WHEEL;}last.copy(mid.position);placed=true;
    if(!isNear)return;const curve=[(front-rear)/2/SPACING,front/SPACING,-rear/SPACING];
-   for(const w of wheels){w.mesh.rotation.y=Math.max(-.5,Math.min(.5,curve[w.car]*w.along));w.mesh.rotation.x=-roll%(Math.PI*2);}
+   for(const w of wheels){spin.position.copy(w.at);spin.rotation.set((w.half?roll:-roll)%(Math.PI*2),Math.max(-.5,Math.min(.5,curve[w.car]*w.along))+(w.half?Math.PI:0),0);spin.updateMatrix();w.mesh.setMatrixAt(w.i,spin.matrix);w.mesh.instanceMatrix.needsUpdate=true;}
   },
   // amount(side) -> 0 shut to 1 open
   openDoors(amount){
@@ -203,7 +207,7 @@ export function createKitTram(isAI,destination){
    if(some!==anyOpen){anyOpen=some;refresh();}
   },
   // Which end shows white and which red follows the driving cab.
-  ends(flipped){for(const [name,{body,distantBody}] of Object.entries(ends)){const tail=(name==='section_rear')!==!!flipped;body.material=tail?M.tail:M.lead;distantBody.material=tail?M.farTail:M.farLead;}},
+  ends(flipped){for(const [name,{body,distantBody,nose}] of Object.entries(ends)){const tail=(name==='section_rear')!==!!flipped;body.material=tail?M.tail:M.lead;if(nose)nose.material=tail?M.cabTail:M.cabLead;distantBody.material=tail?M.farTail:M.farLead;}},
   lod(distance){const on=distance<(isNear?NEAR+6:NEAR);if(on===isNear)return;isNear=on;refresh();},
  };
  function refresh(){for(const m of near)m.visible=isNear;for(const m of far)m.visible=!isNear;for(const m of shut)m.visible=isNear&&!anyOpen;for(const n of open)n.visible=isNear&&anyOpen;}

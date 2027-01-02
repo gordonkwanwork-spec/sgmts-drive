@@ -53,7 +53,7 @@ body[data-screen=paused] #hud{visibility:hidden}
 
 /* The line map */
 #hud #line-map{position:fixed;top:var(--top);left:var(--gap);right:calc(var(--gapr) + 160px);max-width:860px;height:48px;margin:0;padding:2px 20px 0;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--ink);text-align:left;pointer-events:auto;cursor:pointer;z-index:8;text-shadow:0 1px 3px #000c}
-.lm-line{position:relative;display:block;height:44px;margin:6px 4px 0}
+.lm-line{container-type:inline-size;position:relative;display:block;height:44px;margin:6px 4px 0}
 .lm-rail{position:absolute;top:8px;height:4px;background:var(--line)}
 .lm-rail.past{background:#9aa4a9}
 .lm-rail.now{background:repeating-linear-gradient(90deg,var(--line) 0 8px,#ff8a3c40 8px 13px);background-size:13px 100%;animation:lm-run .7s linear infinite}
@@ -61,9 +61,10 @@ body[data-screen=paused] #hud{visibility:hidden}
 .lm-dot{position:absolute;top:10px;width:13px;height:13px;margin:-6.500px 0 0 -6.500px;border:3px solid var(--line);border-radius:50%;background:#fff}
 .lm-dot.past{border-color:#9aa4a9;background:#cdd3d6}.lm-dot.skip:not(.next){background:#4b555a}
 .lm-dot.next{animation:lm-blink 1s steps(1) infinite}.lm-dot.now{animation:none;background:var(--line);box-shadow:0 0 0 3px #ffffffd9}
-.lm-dot span{position:absolute;top:14px;left:50%;transform:translateX(-50%);font:600 10.5px/1.2 system-ui,'PingFang HK',sans-serif;white-space:nowrap;color:var(--ink)}[data-language=en] .lm-dot span{width:64px;font-size:9.5px;font-weight:600;line-height:1.12;text-align:center;white-space:normal}
+.lm-dot span{position:absolute;top:14px;left:50%;transform:translateX(-50%);font:600 10.5px/1.2 system-ui,'PingFang HK',sans-serif;white-space:nowrap;color:var(--ink)}[data-language=en] .lm-dot span{width:calc(100cqw/var(--gaps) - 7px);/* never wider than the space between two stations */font-size:9.5px;font-weight:600;line-height:1.12;text-align:center;white-space:normal}
 .lm-dot.past span{color:#ffffff85}.lm-dot.next span{color:#ffc79f}
 .lm-tram{position:absolute;top:10px;width:0;height:0;margin:-13px 0 0 -5px;border:5px solid transparent;border-top:7px solid #fff;filter:drop-shadow(0 1px 1px #000)}
+html.lite .lm-rail.now{animation-duration:1.2s;animation-timing-function:steps(4)}/* each step is a repaint of the page: four, not sixty */
 @keyframes lm-run{to{background-position-x:13px}}@keyframes lm-blink{50%{background:var(--line);border-color:#fff}}
 
 /* The station board: only on the way in and while standing there */
@@ -127,8 +128,11 @@ body:has(#load:not(.hidden)) #hud-tools{display:none}
 @media(max-width:560px){
  #hud #line-map{right:calc(var(--gapr) + 104px);padding:2px 12px 0}.lm-dot{width:10px;height:10px;margin:-5px 0 0 -5px;border-width:2.500px}.lm-rail{top:8.500px;height:3px}
  .lm-dot span{display:none}.lm-dot.next span{display:block;width:max-content!important;white-space:nowrap!important;font-size:12px!important}.lm-dot.next:nth-of-type(-n+13) span{left:-4px;transform:none}.lm-dot.next:nth-last-of-type(-n+4) span{left:auto;right:-4px;transform:none}
- #act-row{bottom:calc(var(--foot) + 176px);left:var(--gap);right:var(--gapr);transform:none;flex-wrap:wrap}
- #hud #instruction{bottom:calc(var(--foot) + 236px);max-width:calc(100vw - 32px)}#dwell{bottom:calc(var(--foot) + 168px)}
+ /* What is of use just now sits on the bottom edge itself, in the gap between Camera and Stop, drawn like those two */
+ #act-row{left:calc(var(--gap) + 50px);right:calc(var(--gapr) + 138px);transform:none;gap:5px;flex-wrap:wrap-reverse;align-items:end}
+ #hud .act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:0 0 52px;width:52px;height:58px;padding:0 2px;border-radius:16px;white-space:normal;text-align:center}
+ #hud .act svg{flex:none}#hud .act b{font-size:9.5px;line-height:1.12}#hud .act small{display:none}
+ #hud #instruction{left:var(--gap);right:calc(var(--gapr) + 142px);bottom:calc(var(--foot) + 70px);transform:none;width:auto;max-width:none;text-align:left;font-size:13px}#dwell{left:var(--gap);right:calc(var(--gapr) + 142px);bottom:calc(var(--foot) + 64px);width:auto;transform:none}
  #hud-tools{display:grid;grid-template-columns:44px 44px}body[data-screen=driving] #hud-tools #car-radio{grid-area:2/2}#hud-tools .car-radio-controls{right:0}
  #hud #toast{top:calc(var(--top) + 232px)}
 }

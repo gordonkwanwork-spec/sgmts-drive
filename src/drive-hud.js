@@ -72,7 +72,7 @@ export function createLineMap(root){
  return ({stops,language='en',place,dir,next,at,skipped=[]})=>{
   const ids=stops.map(s=>s.id).join()+language;
   if(ids!==shape){shape=ids;key='';const last=stops.length-1;
-   root.innerHTML='<span class="lm-line" data-as-is>'+stops.slice(1).map((_,i)=>`<i class="lm-rail" style="left:${i/last*100}%;width:${100/last}%"></i>`).join('')+stops.map((s,i)=>`<i class="lm-dot" style="left:${i/last*100}%"><span>${language==='zh'?s.zh:s.name}</span></i>`).join('')+'<i class="lm-tram"></i></span>';
+   root.innerHTML=`<span class="lm-line" data-as-is style="--gaps:${last}">`+stops.slice(1).map((_,i)=>`<i class="lm-rail" style="left:${i/last*100}%;width:${100/last}%"></i>`).join('')+stops.map((s,i)=>`<i class="lm-dot" style="left:${i/last*100}%"><span>${language==='zh'?s.zh:s.name}</span></i>`).join('')+'<i class="lm-tram"></i></span>';
    root.dataset.language=language;dots=[...root.querySelectorAll('.lm-dot')];rails=[...root.querySelectorAll('.lm-rail')];tram=root.querySelector('.lm-tram');}
   tram.style.left=place/(stops.length-1)*100+'%';
   const k=[next,at,dir,Math.floor(place*2),skipped.join()].join('|');if(k===key)return;key=k;const st=stops[next];

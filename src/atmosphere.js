@@ -159,7 +159,7 @@ class CinematicPass extends Pass{
   this.aoQuad=new FullScreenQuad(this.aoMaterial);
   this.material=new T.ShaderMaterial({
    defines:plain?{PLAIN:1}:{},
-   uniforms:{tColor:{value:null},tDepth:{value:null},tEffects:{value:this.aoTarget.texture},uHasFx:{value:0},uRes:{value:new T.Vector2(1,1)},uProj:{value:new T.Matrix4()},uInvProj:{value:new T.Matrix4()},uWiperTime:{value:0},uDrops:{value:0},
+   uniforms:{tColor:{value:null},tDepth:{value:null},tEffects:{value:this.aoTarget.texture},uHasFx:{value:0},uRes:{value:new T.Vector2(1,1)},uProj:{value:new T.Matrix4()},uInvProj:{value:new T.Matrix4()},
     uSunUV:{value:new T.Vector2()},uSunOn:{value:0},uSunCol:{value:new T.Color()},uShafts:{value:.4},uAO:{value:1},uFrame:{value:0},
     uShadowTint:{value:new T.Vector3(1,1,1)},uHighTint:{value:new T.Vector3(1,1,1)},uSat:{value:1},uContrast:{value:1},uFlash:{value:0}},
    vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }',
@@ -168,21 +168,6 @@ class CinematicPass extends Pass{
     uniform sampler2D tDepth;
     uniform mat4 uInvProj;
     uniform vec2 uRes;
-    uniform float uWiperTime,uDrops;
-      // Rain beads on the windscreen. Clear the swept arc as the blade passes.
-      vec3 glass(vec2 v){
-        vec2 grid=v*vec2(48.*uRes.x/uRes.y,48.);
-        vec2 cell=floor(grid);
-        float seed=fract(sin(dot(cell,vec2(17.34,35.67)))*3243.792);
-        float wiper=.5-.5*cos(uWiperTime*2.6);
-        float wiped=smoothstep(.025,.24,abs(v.x-.12-wiper*.76));
-        float age=fract(.36*uWiperTime+seed*31.);
-        vec2 q=fract(grid)-.22-.55*fract(seed*vec2(59.,35.));
-        q.y+=age*age*.13;
-        float drop=step(.81,seed)*smoothstep(.03,.25,age)*(1.-smoothstep(.85,1.,age))*
-          (1.-smoothstep(.06,.145,length(q)))*wiped;
-        return vec3(q*drop,drop*max(0.,q.y+.01));
-      }
     uniform sampler2D tColor,tEffects; uniform float uHasFx,uFrame,uSat,uContrast,uFlash; uniform vec3 uSunCol,uShadowTint,uHighTint; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
@@ -196,14 +181,8 @@ class CinematicPass extends Pass{
      vec2 fromCentre=vUv-.5; float edge=dot(fromCentre,fromCentre);
      // Subtle lateral chromatic fringe toward the frame edge.
      vec2 ca=fromCentre*edge*.0035;
-     vec3 bead=vec3(0.);
-     if(uDrops>.5){
-       vec4 eye=uInvProj*vec4(vUv*2.-1.,texture2D(tDepth,vUv).x*2.-1.,1.);
-       bead=glass(vUv)*smoothstep(1.9,2.7,-eye.z/eye.w);
-     }
-     vec2 uv=vUv+bead.xy*.083;
+     vec2 uv=vUv;
      vec3 col=vec3(texture2D(tColor,uv+ca).r,texture2D(tColor,uv).g,texture2D(tColor,uv-ca).b);
-     col+=bead.z*1.6;
      if(uHasFx>0.5){
       // Filter the half-resolution occlusion pattern before modulating the cab.
       vec2 d=1.55/uRes;
@@ -309,14 +288,14 @@ export function createAtmosphere({renderer,scene,camera,sky,sun,ambient,quality,
    bake();
    if(bloom){[bloom.strength,bloom.radius,bloom.threshold]=look.bloom;}
   },
-  update(dt,time,subjectY,drops=false){
+  update(dt,time,subjectY){
    ATMOS.uFogBase.value=subjectY;clouds.position.copy(camera.position);night.position.copy(camera.position);cu.uTime.value=time;night.material.uniforms.uTime.value=time;
    // Thunderstorm: double-flicker lightning every 15–40 s in the rain, thunder after the light.
    flash=Math.max(0,flash-dt*5);
    if(raining(condition)){nextFlash-=dt;if(nextFlash<=0){flash=1;nextFlash=15+Math.random()*25;api.onLightning?.(1+Math.random()*2.5);setTimeout(()=>{flash=Math.max(flash,.7);},140);}}
    ambient.intensity=look.hemi[2]+flash*2.5;
    if(!cinematicOn||!composer)return;
-   const u=cinematic.material.uniforms,g=look.grade;u.uWiperTime.value=time;u.uDrops.value=drops?1:0;u.uShadowTint.value.fromArray(g.shadow);u.uHighTint.value.fromArray(g.high);u.uSat.value=g.sat;u.uContrast.value=g.contrast;u.uFlash.value=flash*.35;
+   const u=cinematic.material.uniforms,g=look.grade;u.uShadowTint.value.fromArray(g.shadow);u.uHighTint.value.fromArray(g.high);u.uSat.value=g.sat;u.uContrast.value=g.contrast;u.uFlash.value=flash*.35;
    sunScreen.copy(camera.position).addScaledVector(look.sun,500).project(camera);
    const facing=camera.getWorldDirection(camDir).dot(look.sun);
    u.uSunUV.value.set(sunScreen.x*.5+.5,sunScreen.y*.5+.5);u.uSunOn.value=look.shafts>0&&sunScreen.z<1?T.MathUtils.smoothstep(facing,.1,.6):0;u.uShafts.value=look.shafts;u.uSunCol.value.set(look.sunColor);
